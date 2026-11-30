@@ -228,7 +228,7 @@ a { color: inherit; text-decoration: none; }
   display: flex; flex-direction: column; gap: 8px;
 }
 .av-mobile-panel.open { transform: translateX(0); }
-.av-mobile-panel a {
+.av-mobile-panel a, .av-mobile-panel .panel-signout {
   padding: 14px 12px;
   font-family: var(--pixel);
   font-size: 11px;
@@ -236,6 +236,9 @@ a { color: inherit; text-decoration: none; }
   border-bottom: 1px dashed var(--line-2);
 }
 .av-mobile-panel a.active { color: var(--cyan); }
+.av-mobile-panel .panel-signout {
+  background: transparent; border-width: 0 0 1px; text-align: left; cursor: pointer;
+}
 .av-mobile-panel .panel-title { font-size: 11px; margin-bottom: 16px; }
 .av-mobile-panel .panel-credits { margin-top: auto; font-size: 9px; color: var(--ink-faint); letter-spacing: 0.16em; }
 .av-mobile-backdrop {
@@ -888,6 +891,20 @@ a { color: inherit; text-decoration: none; }
 .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .social { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .social .btn { padding: 12px; font-size: 9px; }
+/* SPEC 04: errores, envío y OAuth pendiente */
+.auth-form.shake { animation: shake 0.4s; }
+.auth-form input[readonly] { color: var(--ink-dim); }
+.auth-error {
+  margin: 4px 0 12px;
+  font-family: var(--mono); font-size: 12px; font-weight: 700; line-height: 1.5;
+  color: var(--magenta); text-shadow: 0 0 6px rgba(255,0,110,0.45);
+  overflow-wrap: anywhere;
+}
+.auth-card .btn:disabled { color: var(--ink-dim); box-shadow: none; transform: none; }
+.auth-card .auth-submit:disabled { cursor: progress; opacity: 0.7; }
+.auth-tabs button:disabled, .auth-card .auth-guest:disabled { cursor: progress; }
+.social .btn:disabled { flex-direction: column; gap: 8px; cursor: not-allowed; border-style: dashed; }
+.social .btn .soon { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; }
 
 /* ===== salón ===== */
 .av-hall {
@@ -1415,7 +1432,7 @@ a { color: inherit; text-decoration: none; }
 .term-body .line.error { margin-top: 12px; color: var(--magenta); text-shadow: 0 0 6px rgba(255,0,110,0.45); font-weight: 700; white-space: pre-wrap; }
 
 @media (prefers-reduced-motion: reduce) {
-  .div-pixels span, .contact-form.shake { animation: none; }
+  .div-pixels span, .contact-form.shake, .auth-form.shake { animation: none; }
 }
 
 /* misc */

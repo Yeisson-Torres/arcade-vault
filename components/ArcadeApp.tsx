@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Footer } from "@/components/Footer";
 import { Nav } from "@/components/Nav";
 import { About } from "@/components/screens/About";
@@ -10,31 +10,46 @@ import { GamePlayer } from "@/components/screens/GamePlayer";
 import { HallOfFame } from "@/components/screens/HallOfFame";
 import { Home } from "@/components/screens/Home";
 import { Library } from "@/components/screens/Library";
-import { appendScore, clearUser, loadUser, saveUser, type User } from "@/lib/storage";
+import { loadSession, logout } from "@/lib/session";
+import { appendScore, type User } from "@/lib/storage";
 import { useHashRoute } from "@/lib/useHashRoute";
 
 export function ArcadeApp() {
-  const { route, navigate } = useHashRoute();
+  const { route, navigate, replace } = useHashRoute();
   // Estado inicial fijo (null) en servidor y cliente; la sesión se lee tras montar.
   const [user, setUser] = useState<User | null>(null);
 
+  // Si se inicia o cierra sesión antes de que termine la carga inicial, esta se descarta.
+  const sessionChanged = useRef(false);
+
   useEffect(() => {
-    // Hidratación desde localStorage: debe ocurrir tras montar para que el
-    // primer render coincida con el HTML del servidor (ver Riesgos de la spec).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUser(loadUser());
+    let cancelled = false;
+    void loadSession().then((loaded) => {
+      if (!cancelled && !sessionChanged.current) setUser(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // `null` = invitado: no hay sesión que guardar.
-  const handleLogin = (next: User | null) => {
+  // Con sesión no hay nada que hacer en Acceso.
+  useEffect(() => {
+    if (user && route.name === "auth") replace({ name: "biblioteca" });
+  }, [user, route.name, replace]);
+
+  const handleLogin = (next: User) => {
+    sessionChanged.current = true;
     setUser(next);
-    if (next) saveUser(next);
-    else clearUser();
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    const result = await logout();
+    if (!result.ok) {
+      console.error(`[auth] No se pudo cerrar la sesión: ${result.error}`);
+      return;
+    }
+    sessionChanged.current = true;
     setUser(null);
-    clearUser();
   };
 
   return (
