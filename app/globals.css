@@ -978,6 +978,13 @@ a { color: inherit; text-decoration: none; }
   align-items: end;
 }
 @media (max-width: 720px) { .podium { grid-template-columns: 1fr; } }
+/* Con menos de tres marcas, cada puesto conserva su columna. */
+@media (min-width: 721px) {
+  .podium-slot { grid-row: 1; }
+  .podium-slot.silver { grid-column: 1; }
+  .podium-slot.gold { grid-column: 2; }
+  .podium-slot.bronze { grid-column: 3; }
+}
 .podium-slot {
   position: relative;
   border: 1px solid var(--line);
