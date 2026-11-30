@@ -12,6 +12,10 @@ export interface Game {
   /** Clase CSS de portada definida en app/globals.css (p. ej. "cover-bricks"). */
   cover: string;
   color: GameColor;
+}
+
+/** Juego mock con cifras inventadas. Transitorio: desaparece con `GAMES`. */
+export interface MockGame extends Game {
   best: number;
   plays: string;
 }
@@ -24,7 +28,20 @@ export interface ScoreRow {
   date: string;
 }
 
-export const GAMES: Game[] = [
+/** Catálogo de respaldo si Supabase no está disponible. Copia del seed de la tabla `games`. */
+export const FALLBACK_GAMES: Game[] = [
+  {
+    id: "rompe-rocas",
+    title: "ROMPE ROCAS",
+    short: "Rompe rocas, caza gemas y encadena.",
+    long: "Pilota un dron minero por un cinturón sin bordes. Parte las rocas hasta liberar sus gemas y recógelas antes de que se apaguen. Encadena para multiplicar, y no te acerques a las rojas.",
+    cat: "ARCADE",
+    cover: "cover-rompe-rocas",
+    color: "green",
+  },
+];
+
+export const GAMES: MockGame[] = [
   {
     id: "bloque-buster",
     title: "BLOQUE BUSTER",

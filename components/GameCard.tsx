@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type MouseEvent } from "react";
-import type { Game } from "@/lib/data";
+import type { MockGame as Game } from "@/lib/data";
 
 interface GameCardProps {
   game: Game;
