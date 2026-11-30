@@ -37,9 +37,7 @@ export function ArcadeApp() {
     if (user && route.name === "auth") replace({ name: "biblioteca" });
   }, [user, route.name, replace]);
 
-  // `null` = invitado: no cambia la sesión.
-  const handleLogin = (next: User | null) => {
-    if (!next) return;
+  const handleLogin = (next: User) => {
     sessionChanged.current = true;
     setUser(next);
   };

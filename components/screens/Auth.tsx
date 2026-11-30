@@ -1,14 +1,30 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+// Pantalla de Acceso (SPEC 01), con sesión real mediante `lib/session` (SPEC 04).
+
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import type { AuthErrorCode } from "@/lib/auth";
 import type { Route } from "@/lib/router";
+import { login, register } from "@/lib/session";
 import type { User } from "@/lib/storage";
 
 interface AuthProps {
   navigate: (route: Route) => void;
-  /** `null` = entrar como invitado (sin sesión). */
-  onLogin: (user: User | null) => void;
+  /** Sesión iniciada. Quien la recibe se encarga de salir de esta pantalla. */
+  onLogin: (user: User) => void;
 }
+
+const ERROR_TEXT: Record<AuthErrorCode, string> = {
+  invalid_email: "> CORREO NO VÁLIDO.",
+  invalid_username: "> USUARIO: 3–10 CARACTERES, A-Z, 0-9 O _.",
+  weak_password: "> CONTRASEÑA NO VÁLIDA: ENTRE 8 Y 72 CARACTERES.",
+  invalid_credentials: "> CREDENCIALES NO VÁLIDAS.",
+  username_taken: "> ESE USUARIO YA ESTÁ OCUPADO.",
+  email_taken: "> ESE CORREO YA TIENE CUENTA.",
+  rate_limited: "> DEMASIADOS INTENTOS. ESPERA UN MOMENTO.",
+  not_configured: "> SIN CONEXIÓN CON EL VAULT. INTÉNTALO DE NUEVO.",
+  unavailable: "> SIN CONEXIÓN CON EL VAULT. INTÉNTALO DE NUEVO.",
+};
 
 type Tab = "in" | "up";
 
@@ -17,18 +33,41 @@ export function Auth({ navigate, onLogin }: AuthProps) {
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
   const [email, setEmail] = useState("");
+  const [error, setError] = useState<AuthErrorCode | null>(null);
+  const [shake, setShake] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const shakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ids = useId();
 
-  // Sesión mock: sin validación real (fuera de alcance de esta spec).
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    onLogin({ name: (user || "PLAYER1").toUpperCase().slice(0, 10) });
-    navigate({ name: "biblioteca" });
+  useEffect(() => () => {
+    if (shakeTimer.current) clearTimeout(shakeTimer.current);
+  }, []);
+
+  const showError = (code: AuthErrorCode) => {
+    if (shakeTimer.current) clearTimeout(shakeTimer.current);
+    setError(code);
+    setShake(true);
+    shakeTimer.current = setTimeout(() => setShake(false), 400);
   };
 
-  const playAsGuest = () => {
-    onLogin(null);
-    navigate({ name: "biblioteca" });
+  const changeTab = (next: Tab) => {
+    setTab(next);
+    setError(null);
+  };
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isPending) return;
+    // Se quita antes de enviar para que el lector de pantalla anuncie también un error repetido.
+    setError(null);
+    startTransition(async () => {
+      const result =
+        tab === "in" ? await login({ email, password: pass }) : await register({ username: user, email, password: pass });
+      startTransition(() => {
+        if (result.ok) onLogin(result.user);
+        else showError(result.error);
+      });
+    });
   };
 
   return (
@@ -41,38 +80,41 @@ export function Auth({ navigate, onLogin }: AuthProps) {
         </div>
 
         <div className="auth-tabs" role="group" aria-label="Tipo de acceso">
-          <button type="button" className={tab === "in" ? "on" : ""} aria-pressed={tab === "in"} onClick={() => setTab("in")}>
+          <button type="button" className={tab === "in" ? "on" : ""} aria-pressed={tab === "in"} disabled={isPending} onClick={() => changeTab("in")}>
             INICIAR SESIÓN
           </button>
-          <button type="button" className={tab === "up" ? "on" : ""} aria-pressed={tab === "up"} onClick={() => setTab("up")}>
+          <button type="button" className={tab === "up" ? "on" : ""} aria-pressed={tab === "up"} disabled={isPending} onClick={() => changeTab("up")}>
             CREAR CUENTA
           </button>
         </div>
 
-        <form onSubmit={submit}>
-          <div className="field">
-            <label htmlFor={`${ids}-user`}>Usuario</label>
-            <input
-              id={`${ids}-user`}
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-              placeholder="px_kai"
-              autoComplete="username"
-            />
-          </div>
+        {/* noValidate: los errores se muestran en la tarjeta, no en los globos del navegador. */}
+        <form className={"auth-form" + (shake ? " shake" : "")} onSubmit={submit} noValidate>
           {tab === "up" && (
             <div className="field slide-in">
-              <label htmlFor={`${ids}-email`}>Correo electrónico</label>
+              <label htmlFor={`${ids}-user`}>Usuario</label>
               <input
-                id={`${ids}-email`}
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="jugador@vault.gg"
-                autoComplete="email"
+                id={`${ids}-user`}
+                value={user}
+                onChange={(e) => setUser(e.target.value)}
+                readOnly={isPending}
+                placeholder="px_kai"
+                autoComplete="username"
               />
             </div>
           )}
+          <div className="field">
+            <label htmlFor={`${ids}-email`}>Correo electrónico</label>
+            <input
+              id={`${ids}-email`}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              readOnly={isPending}
+              placeholder="jugador@vault.gg"
+              autoComplete="email"
+            />
+          </div>
           <div className="field">
             <label htmlFor={`${ids}-pass`}>Contraseña</label>
             <input
@@ -80,25 +122,43 @@ export function Auth({ navigate, onLogin }: AuthProps) {
               type="password"
               value={pass}
               onChange={(e) => setPass(e.target.value)}
+              readOnly={isPending}
               placeholder="••••••••"
               autoComplete={tab === "in" ? "current-password" : "new-password"}
             />
           </div>
 
-          <button className="btn lg auth-submit" type="submit">
-            {tab === "in" ? "ENTRAR AL VAULT" : "CREAR Y JUGAR"}
+          {error && (
+            <div className="auth-error" role="alert">
+              {ERROR_TEXT[error]}
+            </div>
+          )}
+
+          <button className="btn lg auth-submit" type="submit" disabled={isPending} aria-busy={isPending}>
+            {isPending ? "CONECTANDO…" : tab === "in" ? "ENTRAR AL VAULT" : "CREAR Y JUGAR"}
           </button>
         </form>
 
-        <button type="button" className="btn ghost auth-guest" onClick={playAsGuest}>
+        <button
+          type="button"
+          className="btn ghost auth-guest"
+          disabled={isPending}
+          onClick={() => navigate({ name: "biblioteca" })}
+        >
           JUGAR COMO INVITADO
         </button>
 
         <div className="auth-divider">O CONTINÚA CON</div>
-        {/* Decorativos: OAuth queda fuera del alcance de esta spec. */}
+        {/* OAuth llegará en su propia spec. */}
         <div className="social">
-          <button className="btn ghost" type="button">◆  GOOGLE</button>
-          <button className="btn ghost" type="button">▣  GITHUB</button>
+          <button className="btn ghost" type="button" disabled>
+            <span>◆  GOOGLE</span>
+            <span className="soon">PRÓXIMAMENTE</span>
+          </button>
+          <button className="btn ghost" type="button" disabled>
+            <span>▣  GITHUB</span>
+            <span className="soon">PRÓXIMAMENTE</span>
+          </button>
         </div>
 
         <div className="auth-terms">AL ENTRAR ACEPTAS LOS TÉRMINOS DEL SALÓN ARCADE</div>
