@@ -1,6 +1,6 @@
 # SPEC 06 — Tabla de juegos y leaderboard con Supabase
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02, SPEC 04, SPEC 05
 > **Fecha:** 2026-11-30
 > **Objetivo:** Migrar el catálogo a una tabla `games` de Supabase y alimentar los leaderboards con una tabla `scores` real, guardando la puntuación al terminar cada partida.
