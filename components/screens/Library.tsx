@@ -2,23 +2,25 @@
 
 import { useMemo, useState } from "react";
 import { GameCard } from "@/components/GameCard";
-import { CATS, GAMES } from "@/lib/data";
+import { Loading } from "@/components/Loading";
+import { CATS, type Game } from "@/lib/data";
 import type { Route } from "@/lib/router";
 
 interface LibraryProps {
+  games: Game[] | null;
   navigate: (route: Route) => void;
 }
 
-export function Library({ navigate }: LibraryProps) {
+export function Library({ games, navigate }: LibraryProps) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<(typeof CATS)[number]>("TODOS");
 
   const filtered = useMemo(() => {
     const needle = q.toLowerCase();
-    return GAMES.filter(
+    return games?.filter(
       (g) => (cat === "TODOS" || g.cat === cat) && g.title.toLowerCase().includes(needle),
     );
-  }, [q, cat]);
+  }, [games, q, cat]);
 
   return (
     <div className="fade-in">
@@ -54,11 +56,12 @@ export function Library({ navigate }: LibraryProps) {
         </div>
       </div>
 
+      {!filtered && <Loading />}
       <div className="av-grid">
-        {filtered.map((g) => (
+        {filtered?.map((g) => (
           <GameCard key={g.id} game={g} onSelect={(game) => navigate({ name: "detalle", id: game.id })} />
         ))}
-        {filtered.length === 0 && (
+        {filtered?.length === 0 && (
           <div className="av-empty">
             <div className="pixel">NO HAY RESULTADOS</div>
             <div>Intenta otra búsqueda o categoría.</div>

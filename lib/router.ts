@@ -1,7 +1,5 @@
 // Router por hash legible: #/ (Home), #/biblioteca, #/detalle/:id, #/jugar/:id, #/auth, #/salon, #/about.
 
-import { GAMES } from "@/lib/data";
-
 export type Route =
   | { name: "home" }
   | { name: "biblioteca" }
@@ -13,9 +11,8 @@ export type Route =
 
 export const HOME: Route = { name: "home" };
 
-const gameExists = (id: string) => GAMES.some((g) => g.id === id);
-
-/** Convierte un hash ("#/detalle/caida") en una ruta. Todo lo desconocido cae en la Home. */
+/** Convierte un hash ("#/detalle/caida") en una ruta. Todo lo desconocido cae en la Home, salvo los ids de juego:
+ * el catálogo llega después y es ArcadeApp quien descarta los inexistentes. */
 export function parseHash(hash: string): Route {
   const parts = hash
     .replace(/^#\/?/, "")
@@ -44,9 +41,9 @@ export function parseHash(hash: string): Route {
     case "about":
       return id === undefined ? { name: "about" } : HOME;
     case "detalle":
-      return id !== undefined && gameExists(id) ? { name: "detalle", id } : HOME;
+      return id !== undefined ? { name: "detalle", id } : HOME;
     case "jugar":
-      return id !== undefined && gameExists(id) ? { name: "player", id } : HOME;
+      return id !== undefined ? { name: "player", id } : HOME;
     default:
       return HOME;
   }

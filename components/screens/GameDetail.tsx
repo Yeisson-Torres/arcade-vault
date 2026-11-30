@@ -1,23 +1,19 @@
 "use client";
 
 import { useMemo } from "react";
-import { GAMES, seededScores } from "@/lib/data";
+import { seededScores, type Game } from "@/lib/data";
 import type { Route } from "@/lib/router";
 
 interface GameDetailProps {
-  id: string;
+  game: Game;
   navigate: (route: Route) => void;
 }
 
 const PODIUM_CLASS = [" top1", " top2", " top3"];
 
-export function GameDetail({ id, navigate }: GameDetailProps) {
-  const game = useMemo(() => GAMES.find((g) => g.id === id), [id]);
+export function GameDetail({ game, navigate }: GameDetailProps) {
   // Misma semilla que la plantilla: cada juego tiene su propio leaderboard estable.
-  const scores = useMemo(() => seededScores(id.length * 17 + 3, 10), [id]);
-
-  // El router ya descarta ids inexistentes; esto es solo una salvaguarda.
-  if (!game) return null;
+  const scores = useMemo(() => seededScores(game.id.length * 17 + 3, 10), [game.id]);
 
   return (
     <div className="av-detail fade-in">
@@ -37,11 +33,11 @@ export function GameDetail({ id, navigate }: GameDetailProps) {
           <div className="stat-strip">
             <div>
               <div className="l">Partidas</div>
-              <div className="v">{game.plays}</div>
+              <div className="v">—</div>
             </div>
             <div>
               <div className="l">Mejor global</div>
-              <div className="v magenta">{game.best.toLocaleString("es-ES")}</div>
+              <div className="v magenta">—</div>
             </div>
             <div>
               <div className="l">Dificultad</div>

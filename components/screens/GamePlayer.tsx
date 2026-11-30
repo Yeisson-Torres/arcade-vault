@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { GameCanvas, type GameControls } from "@/components/games/GameCanvas";
-import { GAMES } from "@/lib/data";
+import type { Game } from "@/lib/data";
 import { PLAYABLE } from "@/lib/games";
 import type { GameSnapshot } from "@/lib/games/types";
 import type { Route } from "@/lib/router";
 import type { SavedScore, User } from "@/lib/storage";
 
 interface GamePlayerProps {
-  id: string;
+  game: Game;
   user: User | null;
   navigate: (route: Route) => void;
   onSaveScore: (entry: Omit<SavedScore, "at">) => void;
@@ -58,9 +58,8 @@ function simReducer(state: SimState, action: SimAction): SimState {
 
 const TICK_MS = 220;
 
-export function GamePlayer({ id, user, navigate, onSaveScore }: GamePlayerProps) {
-  const game = GAMES.find((g) => g.id === id);
-  const createGame = PLAYABLE[id];
+export function GamePlayer({ game, user, navigate, onSaveScore }: GamePlayerProps) {
+  const createGame = PLAYABLE[game.id];
   const playable = createGame !== undefined;
   const controls = useRef<GameControls>(null);
   const [sim, dispatch] = useReducer(simReducer, INITIAL);
@@ -100,9 +99,6 @@ export function GamePlayer({ id, user, navigate, onSaveScore }: GamePlayerProps)
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [playable]);
-
-  // El router ya descarta ids inexistentes; esto es solo una salvaguarda.
-  if (!game) return null;
 
   const playerName = nameDraft ?? (user ? user.name : "INVITADO");
 

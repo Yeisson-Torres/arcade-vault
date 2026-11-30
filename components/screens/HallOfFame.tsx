@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { GAMES, seededScores } from "@/lib/data";
+import { Loading } from "@/components/Loading";
+import { seededScores, type Game } from "@/lib/data";
 import type { Route } from "@/lib/router";
 import type { User } from "@/lib/storage";
 
 interface HallOfFameProps {
+  games: Game[] | null;
   user: User | null;
   navigate: (route: Route) => void;
 }
@@ -13,17 +15,21 @@ interface HallOfFameProps {
 const PODIUM_CLASS = [" top1", " top2", " top3"];
 const fmt = (n: number) => n.toLocaleString("es-ES");
 
-export function HallOfFame({ user, navigate }: HallOfFameProps) {
-  const [tab, setTab] = useState(GAMES[0].id);
+export function HallOfFame({ games, user, navigate }: HallOfFameProps) {
+  // null = primer juego del catálogo.
+  const [selected, setSelected] = useState<string | null>(null);
+  const game = games?.find((g) => g.id === selected) ?? games?.[0];
+  const tab = game?.id ?? "";
   // Misma semilla que la plantilla: 12 filas estables por juego.
   const rows = useMemo(() => seededScores(tab.length * 23 + 7, 12), [tab]);
-  const game = GAMES.find((g) => g.id === tab) ?? GAMES[0];
 
   // "TU MEJOR MARCA" es mock, como en la plantilla (no se lee av_scores).
   const youRank = Math.floor(8 + (tab.length % 4));
   const youScore = rows[5].score - 2400 || 9999;
 
   const [first, second, third] = rows;
+
+  if (!game) return games ? null : <Loading />;
 
   return (
     <div className="av-hall fade-in">
@@ -33,13 +39,13 @@ export function HallOfFame({ user, navigate }: HallOfFameProps) {
       </div>
 
       <div className="hall-tabs" role="group" aria-label="Juego">
-        {GAMES.map((g) => (
+        {games?.map((g) => (
           <button
             key={g.id}
             type="button"
             className={"chip" + (tab === g.id ? " active" : "")}
             aria-pressed={tab === g.id}
-            onClick={() => setTab(g.id)}
+            onClick={() => setSelected(g.id)}
           >
             {g.title}
           </button>

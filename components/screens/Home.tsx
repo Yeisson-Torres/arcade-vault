@@ -6,7 +6,8 @@ import { useRef } from "react";
 import { FeatureIcon } from "@/components/home/FeatureIcon";
 import { FloatingSilhouettes } from "@/components/home/FloatingSilhouettes";
 import { MiniCard } from "@/components/home/MiniCard";
-import { GAMES } from "@/lib/data";
+import { Loading } from "@/components/Loading";
+import type { Game } from "@/lib/data";
 import { FEATURES, HOME_STATS, RECENT_SCORES, TOP_PLAYERS } from "@/lib/homeData";
 import type { Route } from "@/lib/router";
 import { useReveal } from "@/lib/useReveal";
@@ -15,10 +16,11 @@ import { useReveal } from "@/lib/useReveal";
 const TOP_CLASS = ["top1", "top2", "top3"];
 
 interface HomeProps {
+  games: Game[] | null;
   navigate: (route: Route) => void;
 }
 
-export function Home({ navigate }: HomeProps) {
+export function Home({ games, navigate }: HomeProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   useReveal(rootRef);
 
@@ -81,11 +83,15 @@ export function Home({ navigate }: HomeProps) {
           <h2 className="section-title">JUEGOS DISPONIBLES AHORA</h2>
           <div className="section-rule" />
         </div>
-        <div className="mini-rail">
-          {GAMES.slice(0, 6).map((g) => (
-            <MiniCard key={g.id} game={g} onSelect={(game) => navigate({ name: "detalle", id: game.id })} />
-          ))}
-        </div>
+        {games ? (
+          <div className="mini-rail">
+            {games.slice(0, 6).map((g) => (
+              <MiniCard key={g.id} game={g} onSelect={(game) => navigate({ name: "detalle", id: game.id })} />
+            ))}
+          </div>
+        ) : (
+          <Loading />
+        )}
         <div className="home-more">
           <button type="button" className="btn lg" onClick={() => navigate({ name: "biblioteca" })}>
             VER TODOS LOS JUEGOS →

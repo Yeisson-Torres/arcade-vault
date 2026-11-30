@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type MouseEvent } from "react";
-import type { MockGame as Game } from "@/lib/data";
+import type { Game } from "@/lib/data";
 
 interface GameCardProps {
   game: Game;
@@ -54,7 +54,7 @@ export function GameCard({ game, onSelect }: GameCardProps) {
         <div className="row">
           <div className="score-badge">
             <span>MEJOR PUNTUACIÓN</span>
-            <b>{game.best.toLocaleString("es-ES")}</b>
+            <b>—</b>
           </div>
           <button
             type="button"
