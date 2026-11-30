@@ -26,7 +26,7 @@ type SaveState = { status: "idle" | "saving" | "saved" } | { status: "error"; er
 
 const IDLE: SaveState = { status: "idle" };
 
-interface SimState {
+interface PlayState {
   score: number;
   lives: number;
   level: number;
@@ -34,48 +34,32 @@ interface SimState {
   over: boolean;
 }
 
-type SimAction =
-  | { type: "tick"; points: number }
+type PlayAction =
   | { type: "sync"; snapshot: GameSnapshot }
   | { type: "pause" }
   | { type: "togglePause" }
-  | { type: "end" }
   | { type: "restart" };
 
-const INITIAL: SimState = { score: 0, lives: 3, level: 1, paused: false, over: false };
+const INITIAL: PlayState = { score: 0, lives: 3, level: 1, paused: false, over: false };
 
-// Simulación igual que la plantilla: la puntuación sube sola y, al caer en la
-// ventana [0, 100) de cada múltiplo de 2500, se sube de nivel.
-function simReducer(state: SimState, action: SimAction): SimState {
+function playReducer(state: PlayState, action: PlayAction): PlayState {
   switch (action.type) {
-    case "tick": {
-      if (state.paused || state.over) return state;
-      const score = state.score + action.points;
-      const levelUp = score > 0 && score % 2500 < 100;
-      return { ...state, score, level: levelUp ? state.level + 1 : state.level };
-    }
     case "sync":
       return { ...state, ...action.snapshot };
     case "pause":
       return state.over ? state : { ...state, paused: true };
     case "togglePause":
       return state.over ? state : { ...state, paused: !state.paused };
-    case "end":
-      return { ...state, over: true };
     case "restart":
       return INITIAL;
   }
 }
 
-const TICK_MS = 220;
-
 export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
   const createGame = PLAYABLE[game.id];
-  const playable = createGame !== undefined;
   const controls = useRef<GameControls>(null);
-  const [sim, dispatch] = useReducer(simReducer, INITIAL);
-  const { score, lives, level, paused, over } = sim;
-  const running = !paused && !over;
+  const [play, dispatch] = useReducer(playReducer, INITIAL);
+  const { score, lives, level, paused, over } = play;
   // Nombre del invitado. Esta pantalla solo se monta en el navegador, con el catálogo ya
   // cargado: leer aquí localStorage no afecta a la hidratación.
   const [guestName, setGuestName] = useState(() => loadPlayerName() ?? "INVITADO");
@@ -84,18 +68,10 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
   // El estado llega tarde para frenar un doble clic.
   const savingRef = useRef(false);
 
-  useEffect(() => {
-    if (!running || playable) return;
-    // Math.random solo en el cliente, dentro del intervalo.
-    const t = setInterval(() => dispatch({ type: "tick", points: Math.floor(10 + Math.random() * 90) }), TICK_MS);
-    return () => clearInterval(t);
-  }, [running, playable]);
-
   const syncGame = useCallback((snapshot: GameSnapshot) => dispatch({ type: "sync", snapshot }), []);
 
-  // Tecla P y pausa automática: solo en juegos reales.
+  // Tecla P y pausa automática.
   useEffect(() => {
-    if (!playable) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== "KeyP" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement) return;
@@ -113,7 +89,10 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
       window.removeEventListener("blur", pause);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [playable]);
+  }, []);
+
+  // ArcadeApp ya descarta los juegos sin motor; esto es solo una salvaguarda.
+  if (!createGame) return null;
 
   // Con sesión manda el nombre del perfil.
   const playerName = user ? user.name : guestName;
@@ -137,11 +116,6 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
     dispatch({ type: "restart" });
     controls.current?.restart();
     setSave(IDLE);
-  };
-
-  const endGame = () => {
-    if (playable) controls.current?.end();
-    else dispatch({ type: "end" });
   };
 
   return (
@@ -171,7 +145,7 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
           <button type="button" className="btn yellow" onClick={() => dispatch({ type: "togglePause" })}>
             {paused ? "REANUDAR" : "PAUSA"}
           </button>
-          <button type="button" className="btn magenta" onClick={endGame}>
+          <button type="button" className="btn magenta" onClick={() => controls.current?.end()}>
             FIN
           </button>
           <button type="button" className="btn ghost" onClick={() => navigate({ name: "detalle", id: game.id })}>
@@ -182,23 +156,13 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
 
       <div className="crt">
         <div className="crt-screen">
-          {createGame ? (
-            <GameCanvas
-              ref={controls}
-              create={createGame}
-              paused={paused}
-              label={`${game.title}: flechas para girar y propulsar, Espacio para disparar, P para pausar`}
-              onChange={syncGame}
-            />
-          ) : (
-            <div className="game-arena" aria-hidden="true">
-              <div className="grid-floor" />
-              <div className="enemy e1" />
-              <div className="enemy e2" />
-              <div className="enemy e3" />
-              <div className="player-ship" />
-            </div>
-          )}
+          <GameCanvas
+            ref={controls}
+            create={createGame}
+            paused={paused}
+            label={`${game.title}: flechas para girar y propulsar, Espacio para disparar, P para pausar`}
+            onChange={syncGame}
+          />
           {paused && (
             <div className="crt-content paused" role="status">
               <div>

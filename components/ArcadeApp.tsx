@@ -13,6 +13,7 @@ import { Home } from "@/components/screens/Home";
 import { Library } from "@/components/screens/Library";
 import { loadGames } from "@/lib/catalog";
 import type { Game } from "@/lib/data";
+import { PLAYABLE } from "@/lib/games";
 import { HOME } from "@/lib/router";
 import { loadSession, logout } from "@/lib/session";
 import type { User } from "@/lib/storage";
@@ -56,12 +57,14 @@ export function ArcadeApp() {
 
   const gameId = route.name === "detalle" || route.name === "player" ? route.id : null;
   const game = games?.find((g) => g.id === gameId);
-  const unknownGame = games !== null && gameId !== null && !game;
-
+  // Un juego del catálogo sin motor tiene ficha, pero no se puede abrir en el Reproductor.
+  const reachable = game !== undefined && (route.name !== "player" || PLAYABLE[game.id] !== undefined);
   // Solo con el catálogo resuelto se sabe que un juego no existe.
+  const lost = games !== null && gameId !== null && !reachable;
+
   useEffect(() => {
-    if (unknownGame) replace(HOME);
-  }, [unknownGame, replace]);
+    if (lost) replace(HOME);
+  }, [lost, replace]);
 
   const handleLogin = (next: User) => {
     sessionChanged.current = true;
@@ -87,7 +90,7 @@ export function ArcadeApp() {
         ) : route.name === "biblioteca" ? (
           <Library games={games} navigate={navigate} />
         ) : route.name === "detalle" || route.name === "player" ? (
-          !game ? (
+          !game || !reachable ? (
             <Loading />
           ) : route.name === "detalle" ? (
             <GameDetail key={game.id} game={game} navigate={navigate} />

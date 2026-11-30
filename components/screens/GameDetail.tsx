@@ -5,6 +5,7 @@ import { LoadError } from "@/components/LoadError";
 import { Loading } from "@/components/Loading";
 import type { Game } from "@/lib/data";
 import { formatDate, formatScore } from "@/lib/format";
+import { PLAYABLE } from "@/lib/games";
 import type { Route } from "@/lib/router";
 import { loadStats, loadTop } from "@/lib/scores";
 import { useVaultData } from "@/lib/useVaultData";
@@ -61,13 +62,19 @@ export function GameDetail({ game, navigate }: GameDetailProps) {
             </div>
           </div>
           <div className="detail-actions">
-            <button
-              type="button"
-              className="btn xl pulse"
-              onClick={() => navigate({ name: "player", id: game.id })}
-            >
-              ▶  JUGAR AHORA
-            </button>
+            {PLAYABLE[game.id] ? (
+              <button
+                type="button"
+                className="btn xl pulse"
+                onClick={() => navigate({ name: "player", id: game.id })}
+              >
+                ▶  JUGAR AHORA
+              </button>
+            ) : (
+              <button type="button" className="btn xl" disabled>
+                PRÓXIMAMENTE
+              </button>
+            )}
             <button type="button" className="btn ghost lg" onClick={() => navigate({ name: "biblioteca" })}>
               VOLVER AL VAULT
             </button>
