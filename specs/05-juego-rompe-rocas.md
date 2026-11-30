@@ -1,6 +1,6 @@
 # SPEC 05 — Juego ROMPE ROCAS
 
-> **Estado:** Implementar
+> **Estado:** Implementada
 > **Depende de:** SPEC 01, SPEC 04
 > **Fecha:** 2026-11-30
 > **Objetivo:** Crear ROMPE ROCAS, un juego original de minería espacial en canvas, y conectarlo al HUD, los controles y el modal de `GamePlayer`.

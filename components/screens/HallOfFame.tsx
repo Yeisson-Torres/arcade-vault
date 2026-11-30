@@ -1,71 +1,125 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { GAMES, seededScores } from "@/lib/data";
+import { useState } from "react";
+import { EmptyRanking } from "@/components/EmptyRanking";
+import { LoadError } from "@/components/LoadError";
+import { Loading } from "@/components/Loading";
+import type { Game } from "@/lib/data";
+import { formatDate, formatScore } from "@/lib/format";
 import type { Route } from "@/lib/router";
+import { loadOwnBest, loadTop } from "@/lib/scores";
 import type { User } from "@/lib/storage";
+import { useVaultData } from "@/lib/useVaultData";
 
 interface HallOfFameProps {
+  games: Game[] | null;
   user: User | null;
   navigate: (route: Route) => void;
 }
 
+const TOP_LIMIT = 12;
 const PODIUM_CLASS = [" top1", " top2", " top3"];
-const fmt = (n: number) => n.toLocaleString("es-ES");
+// Orden en pantalla: plata, oro, bronce. `i` es el puesto en el ranking.
+const PODIUM = [
+  { i: 1, metal: "silver" },
+  { i: 0, metal: "gold" },
+  { i: 2, metal: "bronze" },
+];
 
-export function HallOfFame({ user, navigate }: HallOfFameProps) {
-  const [tab, setTab] = useState(GAMES[0].id);
-  // Misma semilla que la plantilla: 12 filas estables por juego.
-  const rows = useMemo(() => seededScores(tab.length * 23 + 7, 12), [tab]);
-  const game = GAMES.find((g) => g.id === tab) ?? GAMES[0];
+const pad = (rank: number) => String(rank).padStart(2, "0");
 
-  // "TU MEJOR MARCA" es mock, como en la plantilla (no se lee av_scores).
-  const youRank = Math.floor(8 + (tab.length % 4));
-  const youScore = rows[5].score - 2400 || 9999;
-
-  const [first, second, third] = rows;
+export function HallOfFame({ games, user, navigate }: HallOfFameProps) {
+  // null = primer juego del catálogo.
+  const [selected, setSelected] = useState<string | null>(null);
+  const game = games?.find((g) => g.id === selected) ?? games?.[0];
 
   return (
     <div className="av-hall fade-in">
       <div className="hall-head">
         <h1>SALÓN DE LA FAMA</h1>
-        <p className="pixel tagline">LOS NOMBRES QUE NUNCA SE BORRAN DE LA PANTALLA</p>
+        <p className="pixel tagline">
+          LOS NOMBRES QUE NUNCA SE BORRAN DE LA PANTALLA
+        </p>
       </div>
 
       <div className="hall-tabs" role="group" aria-label="Juego">
-        {GAMES.map((g) => (
+        {games?.map((g) => (
           <button
             key={g.id}
             type="button"
-            className={"chip" + (tab === g.id ? " active" : "")}
-            aria-pressed={tab === g.id}
-            onClick={() => setTab(g.id)}
+            className={"chip" + (g.id === game?.id ? " active" : "")}
+            aria-pressed={g.id === game?.id}
+            onClick={() => setSelected(g.id)}
           >
             {g.title}
           </button>
         ))}
       </div>
 
+      {game ? (
+        <HallRanking game={game} user={user} />
+      ) : games ? (
+        <EmptyRanking />
+      ) : (
+        <Loading />
+      )}
+
+      <div className="hall-back">
+        <button
+          type="button"
+          className="btn lg"
+          onClick={() => navigate({ name: "biblioteca" })}
+        >
+          VOLVER A LA BIBLIOTECA
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface HallRankingProps {
+  game: Game;
+  user: User | null;
+}
+
+function HallRanking({ game, user }: HallRankingProps) {
+  const top = useVaultData(game.id, () => loadTop(game.id, TOP_LIMIT));
+  // La sesión puede llegar, cambiar o cerrarse después: forma parte de la clave.
+  const own = useVaultData(`${game.id}/${user?.name ?? ""}`, async () =>
+    user ? loadOwnBest(game.id) : null,
+  );
+
+  if (top.state.status === "loading") return <Loading />;
+  if (top.state.status === "error") {
+    const retry = () => {
+      top.retry();
+      if (own.state.status === "error") own.retry();
+    };
+    return <LoadError onRetry={retry} />;
+  }
+
+  const rows = top.state.data;
+  if (rows.length === 0) return <EmptyRanking />;
+
+  const best = own.state.status === "ready" ? own.state.data : null;
+
+  return (
+    <>
       <div className="podium">
-        <div className="podium-slot silver">
-          <div className="rank-num">02</div>
-          <div className="name">{second.name}</div>
-          <div className="score">{fmt(second.score)}</div>
-          <div className="date">{second.date}</div>
-        </div>
-        <div className="podium-slot gold">
-          <div className="pixel champ">CAMPEÓN</div>
-          <div className="rank-num">01</div>
-          <div className="name">{first.name}</div>
-          <div className="score">{fmt(first.score)}</div>
-          <div className="date">{first.date}</div>
-        </div>
-        <div className="podium-slot bronze">
-          <div className="rank-num">03</div>
-          <div className="name">{third.name}</div>
-          <div className="score">{fmt(third.score)}</div>
-          <div className="date">{third.date}</div>
-        </div>
+        {PODIUM.map(({ i, metal }) => {
+          const row = rows[i];
+          return (
+            row && (
+              <div key={metal} className={"podium-slot " + metal}>
+                {metal === "gold" && <div className="pixel champ">CAMPEÓN</div>}
+                <div className="rank-num">{pad(i + 1)}</div>
+                <div className="name">{row.name}</div>
+                <div className="score">{formatScore(row.score)}</div>
+                <div className="date">{formatDate(row.createdAt)}</div>
+              </div>
+            )
+          );
+        })}
       </div>
 
       <div className="hall-table">
@@ -76,31 +130,26 @@ export function HallOfFame({ user, navigate }: HallOfFameProps) {
           <div>FECHA</div>
         </div>
         {rows.map((r, i) => (
-          <div key={`${r.name}-${i}`} className={"tr" + (PODIUM_CLASS[i] ?? "")}>
-            <div className="rk">#{String(r.rank).padStart(2, "0")}</div>
+          <div key={r.id} className={"tr" + (PODIUM_CLASS[i] ?? "")}>
+            <div className="rk">#{pad(i + 1)}</div>
             <div className="pl">{r.name}</div>
-            <div className="sc">{fmt(r.score)}</div>
-            <div className="dt">{r.date}</div>
+            <div className="sc">{formatScore(r.score)}</div>
+            <div className="dt">{formatDate(r.createdAt)}</div>
           </div>
         ))}
-        {user && (
+        {user && best && (
           <>
             <div className="tr you-label">▸ TU MEJOR MARCA EN {game.title}</div>
             <div className="tr you">
-              <div className="rk">#{String(youRank).padStart(2, "0")}</div>
+              <div className="rk">#{pad(best.rank)}</div>
               <div className="pl">{user.name}</div>
-              <div className="sc">{fmt(youScore)}</div>
-              <div className="dt">11/05/2026</div>
+              <div className="sc">{formatScore(best.score)}</div>
+              <div className="dt">{formatDate(best.createdAt)}</div>
             </div>
           </>
         )}
       </div>
-
-      <div className="hall-back">
-        <button type="button" className="btn lg" onClick={() => navigate({ name: "biblioteca" })}>
-          VOLVER A LA BIBLIOTECA
-        </button>
-      </div>
-    </div>
+      {own.state.status === "error" && <LoadError onRetry={own.retry} />}
+    </>
   );
 }

@@ -399,6 +399,11 @@ a { color: inherit; text-decoration: none; }
 .av-empty { grid-column: 1 / -1; text-align: center; padding: 80px; color: var(--ink-faint); }
 .av-empty .pixel { font-size: 14px; color: var(--magenta); margin-bottom: 12px; }
 
+/* Datos del Vault: espera, vacío y error */
+.vault-status { padding: 48px 18px; text-align: center; font-size: 11px; line-height: 1.8; letter-spacing: 0.06em; color: var(--ink-dim); }
+.vault-status.error { color: var(--magenta); }
+.vault-status p { margin: 0 0 18px; }
+
 .card .cover {
   aspect-ratio: 4 / 3;
   position: relative;
@@ -441,98 +446,6 @@ a { color: inherit; text-decoration: none; }
 /* ===== Cover art generators (pure CSS) ===== */
 .cover-bg { position: absolute; inset: 0; }
 
-.cover-bricks { background:
-  repeating-linear-gradient(90deg, #ff006e 0 32px, #ffae00 32px 64px, #00f5ff 64px 96px, #00ff88 96px 128px) 0 0/100% 32px,
-  #15151f; }
-.cover-bricks::after {
-  content: ""; position: absolute; inset: 0;
-  background: repeating-linear-gradient(0deg, transparent 0 32px, rgba(0,0,0,0.4) 32px 33px);
-}
-
-.cover-tetro { background: radial-gradient(circle at 50% 100%, #2a004a, #0a0a18); }
-.cover-tetro::after {
-  content: "";
-  position: absolute;
-  inset: 20% 30% 0 30%;
-  background:
-    linear-gradient(#00f5ff,#00f5ff) 0 0/25% 33%,
-    linear-gradient(#ff006e,#ff006e) 25% 0/25% 33%,
-    linear-gradient(#f5ff00,#f5ff00) 50% 33%/25% 33%,
-    linear-gradient(#00ff88,#00ff88) 25% 66%/25% 33%,
-    linear-gradient(#ff7700,#ff7700) 50% 66%/25% 33%,
-    linear-gradient(#aa00ff,#aa00ff) 75% 33%/25% 33%;
-  background-repeat: no-repeat;
-  filter: drop-shadow(0 0 8px rgba(0,245,255,0.4));
-  image-rendering: pixelated;
-}
-
-.cover-snake { background: linear-gradient(135deg,#003a2a,#0a0a18); }
-.cover-snake::after {
-  content: "";
-  position: absolute; inset: 0;
-  background-image:
-    radial-gradient(circle at 70% 50%, var(--magenta) 0 6px, transparent 7px),
-    linear-gradient(90deg, var(--green) 0 40px, transparent 40px) 20% 50% / 200px 12px no-repeat,
-    linear-gradient(90deg, var(--green) 0 12px, transparent 12px) calc(20% + 40px) calc(50% - 12px)/12px 12px no-repeat,
-    linear-gradient(90deg, var(--green) 0 12px, transparent 12px) calc(20% + 28px) calc(50% - 12px)/12px 12px no-repeat;
-  filter: drop-shadow(0 0 6px rgba(0,255,136,0.6));
-}
-
-.cover-glot { background: radial-gradient(circle at 50% 50%, #1a002a, #0a0a18); }
-.cover-glot::after {
-  content: "";
-  position: absolute; inset: 0;
-  background:
-    radial-gradient(circle at 30% 50%, var(--yellow) 0 38px, transparent 39px),
-    radial-gradient(circle at 30% 50%, transparent 0 0, transparent 28px),
-    radial-gradient(circle at 70% 50%, var(--magenta) 0 6px, transparent 7px),
-    radial-gradient(circle at 82% 50%, var(--cyan) 0 6px, transparent 7px);
-  clip-path: polygon(0 0, 30% 0, 30% 50%, 100% 30%, 100% 70%, 30% 50%, 30% 100%, 0 100%);
-  filter: drop-shadow(0 0 8px rgba(245,255,0,0.5));
-}
-.cover-glot::before {
-  content: "•••";
-  position: absolute; left: 55%; top: 47%;
-  color: var(--cyan); letter-spacing: 6px; font-size: 18px;
-  text-shadow: 0 0 6px var(--cyan);
-}
-
-.cover-invaders { background: linear-gradient(180deg,#001a3a,#0a0a18); }
-.cover-invaders::after {
-  content: "";
-  position: absolute; inset: 0;
-  background:
-    radial-gradient(circle at 20% 30%, var(--green) 0 5px, transparent 6px),
-    radial-gradient(circle at 40% 30%, var(--green) 0 5px, transparent 6px),
-    radial-gradient(circle at 60% 30%, var(--green) 0 5px, transparent 6px),
-    radial-gradient(circle at 80% 30%, var(--green) 0 5px, transparent 6px),
-    radial-gradient(circle at 20% 50%, var(--magenta) 0 5px, transparent 6px),
-    radial-gradient(circle at 40% 50%, var(--magenta) 0 5px, transparent 6px),
-    radial-gradient(circle at 60% 50%, var(--magenta) 0 5px, transparent 6px),
-    radial-gradient(circle at 80% 50%, var(--magenta) 0 5px, transparent 6px),
-    radial-gradient(circle at 50% 80%, var(--cyan) 0 8px, transparent 9px);
-  filter: drop-shadow(0 0 6px rgba(0,255,136,0.6));
-}
-
-.cover-rocas { background: radial-gradient(circle at 50% 50%, #0a0a30, #000); }
-.cover-rocas::after {
-  content: "";
-  position: absolute; inset: 0;
-  background:
-    radial-gradient(circle at 22% 30%, #888 0 18px, transparent 19px),
-    radial-gradient(circle at 75% 60%, #aaa 0 26px, transparent 27px),
-    radial-gradient(circle at 50% 80%, #777 0 14px, transparent 15px),
-    radial-gradient(circle at 88% 22%, var(--cyan) 0 2px, transparent 3px),
-    radial-gradient(circle at 12% 70%, var(--cyan) 0 2px, transparent 3px),
-    radial-gradient(circle at 60% 20%, var(--cyan) 0 2px, transparent 3px);
-}
-.cover-rocas::before {
-  content: "▲";
-  position: absolute; left: 48%; top: 44%;
-  color: var(--yellow); font-size: 22px;
-  text-shadow: 0 0 8px var(--yellow);
-}
-
 /* ROMPE ROCAS: roca facetada con una gema en el núcleo */
 .cover-rompe-rocas { background: radial-gradient(circle at 50% 50%, #2b0a3a, #07070d 75%); }
 .cover-rompe-rocas::before {
@@ -550,28 +463,6 @@ a { color: inherit; text-decoration: none; }
   transform: translate(-50%, -50%);
   background: linear-gradient(115deg, #e6ffff 0 35%, var(--cyan) 36%);
   clip-path: polygon(0 36%, 25% 8%, 75% 8%, 100% 36%, 50% 100%);
-}
-
-.cover-rana { background: linear-gradient(180deg,#001f2a,#0a0a18); }
-.cover-rana::after {
-  content: "";
-  position: absolute; inset: 0;
-  background:
-    repeating-linear-gradient(0deg, rgba(0,245,255,0.18) 0 20px, transparent 20px 40px),
-    radial-gradient(circle at 50% 55%, var(--green) 0 14px, transparent 15px);
-  filter: drop-shadow(0 0 8px rgba(0,255,136,0.5));
-}
-
-.cover-duelo { background: #0a0a18; }
-.cover-duelo::after {
-  content: "";
-  position: absolute; inset: 0;
-  background:
-    repeating-linear-gradient(0deg, var(--ink) 0 10px, transparent 10px 20px) 50% 0/2px 100% no-repeat,
-    linear-gradient(var(--cyan), var(--cyan)) 6% 35%/6px 30% no-repeat,
-    linear-gradient(var(--magenta), var(--magenta)) 88% 35%/6px 30% no-repeat,
-    radial-gradient(circle at 60% 60%, var(--yellow) 0 5px, transparent 6px);
-  filter: drop-shadow(0 0 6px rgba(0,245,255,0.4));
 }
 
 /* ===== detail screen ===== */
@@ -740,49 +631,6 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* fake in-screen game */
-.game-arena {
-  position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  background:
-    radial-gradient(circle at 50% 50%, #0a0030 0%, #000 70%),
-    #000;
-}
-.game-arena .grid-floor {
-  position: absolute; inset: 50% 0 0 0;
-  background:
-    linear-gradient(to right, rgba(0,245,255,0.4) 1px, transparent 1px) 0 0/40px 40px,
-    linear-gradient(to bottom, rgba(0,245,255,0.4) 1px, transparent 1px) 0 0/40px 40px;
-  transform: perspective(300px) rotateX(70deg);
-  transform-origin: top;
-  animation: gridscroll 4s linear infinite;
-  opacity: 0.7;
-}
-.game-arena .player-ship {
-  position: absolute;
-  bottom: 14%;
-  left: 50%;
-  width: 0; height: 0;
-  border-left: 14px solid transparent;
-  border-right: 14px solid transparent;
-  border-bottom: 22px solid var(--cyan);
-  filter: drop-shadow(0 0 8px var(--cyan));
-  transform: translateX(-50%);
-  animation: bob 2s ease-in-out infinite;
-}
-@keyframes bob { 50% { transform: translateX(-50%) translateY(-6px); } }
-.game-arena .enemy {
-  position: absolute;
-  width: 12px; height: 12px;
-  background: var(--magenta);
-  box-shadow: 0 0 8px var(--magenta);
-}
-.game-arena .e1 { top: 18%; left: 22%; animation: drift 3s ease-in-out infinite; }
-.game-arena .e2 { top: 26%; left: 70%; animation: drift 3.2s ease-in-out infinite reverse; }
-.game-arena .e3 { top: 14%; left: 50%; background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: drift 2.8s ease-in-out infinite; }
-@keyframes drift {
-  50% { transform: translate(20px, 10px); }
-}
-
 /* real in-screen game */
 .game-canvas {
   position: absolute; inset: 0;
@@ -854,6 +702,8 @@ a { color: inherit; text-decoration: none; }
   outline: 0;
   font-family: var(--mono);
 }
+.modal .input-row input:read-only,
+.modal .input-row input:disabled { color: var(--ink-dim); cursor: not-allowed; }
 .modal .input-row input:focus { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0,245,255,0.35); }
 .modal .actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
 .toast-saved {
@@ -934,13 +784,16 @@ a { color: inherit; text-decoration: none; }
 /* SPEC 04: errores, envío y OAuth pendiente */
 .auth-form.shake { animation: shake 0.4s; }
 .auth-form input[readonly] { color: var(--ink-dim); }
-.auth-error {
+.auth-error,
+.modal .save-error {
   margin: 4px 0 12px;
   font-family: var(--mono); font-size: 12px; font-weight: 700; line-height: 1.5;
   color: var(--magenta); text-shadow: 0 0 6px rgba(255,0,110,0.45);
   overflow-wrap: anywhere;
 }
-.auth-card .btn:disabled { color: var(--ink-dim); box-shadow: none; transform: none; }
+.auth-card .btn:disabled,
+.modal .btn:disabled,
+.detail-actions .btn:disabled { color: var(--ink-dim); box-shadow: none; transform: none; }
 .auth-card .auth-submit:disabled { cursor: progress; opacity: 0.7; }
 .auth-tabs button:disabled, .auth-card .auth-guest:disabled { cursor: progress; }
 .social .btn:disabled { flex-direction: column; gap: 8px; cursor: not-allowed; border-style: dashed; }
@@ -973,6 +826,13 @@ a { color: inherit; text-decoration: none; }
   align-items: end;
 }
 @media (max-width: 720px) { .podium { grid-template-columns: 1fr; } }
+/* Con menos de tres marcas, cada puesto conserva su columna. */
+@media (min-width: 721px) {
+  .podium-slot { grid-row: 1; }
+  .podium-slot.silver { grid-column: 1; }
+  .podium-slot.gold { grid-column: 2; }
+  .podium-slot.bronze { grid-column: 3; }
+}
 .podium-slot {
   position: relative;
   border: 1px solid var(--line);

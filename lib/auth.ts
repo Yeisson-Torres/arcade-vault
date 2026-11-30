@@ -57,6 +57,11 @@ export function normalizeUsername(username: string): string {
   return username.trim().toUpperCase();
 }
 
+/** Formato de un nombre ya normalizado. Lo comparten los perfiles y las puntuaciones. */
+export function isUsername(username: string): boolean {
+  return USERNAME_RE.test(username);
+}
+
 /**
  * Valida y normaliza el inicio de sesión. Acepta `unknown` porque la Server Action
  * puede recibir cualquier cosa. La contraseña no se recorta y solo debe no estar vacía.
@@ -79,8 +84,7 @@ export function validateSignUp(input: unknown): AuthValidation<SignUpInput> {
   const password = asString(raw.password);
   const { min, max } = AUTH_LIMITS.password;
 
-  if (!USERNAME_RE.test(username))
-    return { ok: false, error: "invalid_username" };
+  if (!isUsername(username)) return { ok: false, error: "invalid_username" };
   if (!isEmail(email)) return { ok: false, error: "invalid_email" };
   if (password.length < min || password.length > max)
     return { ok: false, error: "weak_password" };
