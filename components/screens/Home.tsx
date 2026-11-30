@@ -6,11 +6,15 @@ import { useRef } from "react";
 import { FeatureIcon } from "@/components/home/FeatureIcon";
 import { FloatingSilhouettes } from "@/components/home/FloatingSilhouettes";
 import { MiniCard } from "@/components/home/MiniCard";
+import { LoadError } from "@/components/LoadError";
 import { Loading } from "@/components/Loading";
 import type { Game } from "@/lib/data";
-import { FEATURES, HOME_STATS, RECENT_SCORES, TOP_PLAYERS } from "@/lib/homeData";
+import { formatAgo, formatScore } from "@/lib/format";
+import { FEATURES, HOME_STATS } from "@/lib/homeData";
 import type { Route } from "@/lib/router";
+import { loadRecent, loadTopPlayersToday } from "@/lib/scores";
 import { useReveal } from "@/lib/useReveal";
+import { useVaultData } from "@/lib/useVaultData";
 
 // Clase de podio para los tres primeros del Top jugadores.
 const TOP_CLASS = ["top1", "top2", "top3"];
@@ -124,16 +128,7 @@ export function Home({ games, navigate }: HomeProps) {
             <div className="ac-head">
               <div className="ac-title pixel">▸ ÚLTIMAS PUNTUACIONES</div>
             </div>
-            <div className="ticker">
-              {RECENT_SCORES.map((r) => (
-                <div key={r.player + r.ago} className="tick-row">
-                  <span className={"tk-p neon-" + r.color}>{r.player}</span>
-                  <span className="tk-mid">▸ {r.game}</span>
-                  <span className="tk-s">+{r.score.toLocaleString("es-ES")}</span>
-                  <span className="tk-t">{r.ago}</span>
-                </div>
-              ))}
-            </div>
+            <RecentScores games={games} />
           </div>
 
           <div className="activity-card">
@@ -143,18 +138,7 @@ export function Home({ games, navigate }: HomeProps) {
                 VER SALÓN →
               </button>
             </div>
-            <div className="top-list">
-              {TOP_PLAYERS.map((r, i) => (
-                <div key={r.rank} className={"top-row" + (TOP_CLASS[i] ? " " + TOP_CLASS[i] : "")}>
-                  <span className="tp-rk">#{String(r.rank).padStart(2, "0")}</span>
-                  <span className="tp-bar">
-                    <span className="tp-fill" />
-                  </span>
-                  <span className="tp-p">{r.player}</span>
-                  <span className="tp-s">{r.score.toLocaleString("es-ES")}</span>
-                </div>
-              ))}
-            </div>
+            <TopPlayers />
           </div>
         </div>
       </section>
@@ -229,4 +213,60 @@ export function Home({ games, navigate }: HomeProps) {
       </section>
     </div>
   );
+}
+
+function RecentScores({ games }: { games: Game[] | null }) {
+  const { state, retry } = useVaultData("recent", async () => ({
+    rows: await loadRecent(),
+    // Los "hace N min" se calculan respecto al momento de la lectura.
+    now: Date.now(),
+  }));
+
+  if (state.status === "error") return <LoadError onRetry={retry} />;
+  // El catálogo pone el título y el color de cada juego.
+  if (state.status === "loading" || !games) return <Loading />;
+  if (state.data.rows.length === 0) return <EmptyActivity />;
+
+  return (
+    <div className="ticker">
+      {state.data.rows.map((r) => {
+        const game = games.find((g) => g.id === r.gameId);
+        return (
+          <div key={r.id} className="tick-row">
+            <span className={"tk-p neon-" + (game?.color ?? "cyan")}>{r.name}</span>
+            <span className="tk-mid">▸ {game?.title ?? r.gameId}</span>
+            <span className="tk-s">+{formatScore(r.score)}</span>
+            <span className="tk-t">{formatAgo(r.createdAt, state.data.now)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function TopPlayers() {
+  const { state, retry } = useVaultData("top-today", loadTopPlayersToday);
+
+  if (state.status === "error") return <LoadError onRetry={retry} />;
+  if (state.status === "loading") return <Loading />;
+  if (state.data.length === 0) return <EmptyActivity />;
+
+  return (
+    <div className="top-list">
+      {state.data.map((r, i) => (
+        <div key={r.name} className={"top-row" + (TOP_CLASS[i] ? " " + TOP_CLASS[i] : "")}>
+          <span className="tp-rk">#{String(i + 1).padStart(2, "0")}</span>
+          <span className="tp-bar">
+            <span className="tp-fill" />
+          </span>
+          <span className="tp-p">{r.name}</span>
+          <span className="tp-s">{formatScore(r.score)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EmptyActivity() {
+  return <div className="vault-status pixel">AÚN NO HAY PUNTUACIONES</div>;
 }
