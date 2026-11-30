@@ -1,6 +1,6 @@
 # SPEC 04 — Supabase y autenticación real
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02, SPEC 03
 > **Fecha:** 2026-11-29
 > **Objetivo:** Conectar la aplicación Next.js a Supabase y sustituir la sesión mock por registro, inicio y cierre de sesión reales con correo y contraseña, con un perfil de usuario único.
