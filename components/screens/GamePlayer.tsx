@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { GameCanvas, type GameControls } from "@/components/games/GameCanvas";
 import { GAMES } from "@/lib/data";
+import { PLAYABLE } from "@/lib/games";
+import type { GameSnapshot } from "@/lib/games/types";
 import type { Route } from "@/lib/router";
 import type { SavedScore, User } from "@/lib/storage";
 
@@ -22,6 +25,8 @@ interface SimState {
 
 type SimAction =
   | { type: "tick"; points: number }
+  | { type: "sync"; snapshot: GameSnapshot }
+  | { type: "pause" }
   | { type: "togglePause" }
   | { type: "end" }
   | { type: "restart" };
@@ -38,6 +43,10 @@ function simReducer(state: SimState, action: SimAction): SimState {
       const levelUp = score > 0 && score % 2500 < 100;
       return { ...state, score, level: levelUp ? state.level + 1 : state.level };
     }
+    case "sync":
+      return { ...state, ...action.snapshot };
+    case "pause":
+      return state.over ? state : { ...state, paused: true };
     case "togglePause":
       return state.over ? state : { ...state, paused: !state.paused };
     case "end":
@@ -51,6 +60,9 @@ const TICK_MS = 220;
 
 export function GamePlayer({ id, user, navigate, onSaveScore }: GamePlayerProps) {
   const game = GAMES.find((g) => g.id === id);
+  const createGame = PLAYABLE[id];
+  const playable = createGame !== undefined;
+  const controls = useRef<GameControls>(null);
   const [sim, dispatch] = useReducer(simReducer, INITIAL);
   const { score, lives, level, paused, over } = sim;
   const running = !paused && !over;
@@ -59,11 +71,35 @@ export function GamePlayer({ id, user, navigate, onSaveScore }: GamePlayerProps)
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (!running) return;
+    if (!running || playable) return;
     // Math.random solo en el cliente, dentro del intervalo.
     const t = setInterval(() => dispatch({ type: "tick", points: Math.floor(10 + Math.random() * 90) }), TICK_MS);
     return () => clearInterval(t);
-  }, [running]);
+  }, [running, playable]);
+
+  const syncGame = useCallback((snapshot: GameSnapshot) => dispatch({ type: "sync", snapshot }), []);
+
+  // Tecla P y pausa automática: solo en juegos reales.
+  useEffect(() => {
+    if (!playable) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "KeyP" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLInputElement) return;
+      dispatch({ type: "togglePause" });
+    };
+    const pause = () => dispatch({ type: "pause" });
+    const onVisibility = () => {
+      if (document.hidden) pause();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("blur", pause);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("blur", pause);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [playable]);
 
   // El router ya descarta ids inexistentes; esto es solo una salvaguarda.
   if (!game) return null;
@@ -78,7 +114,13 @@ export function GamePlayer({ id, user, navigate, onSaveScore }: GamePlayerProps)
   // Como en la plantilla, se conserva el nombre escrito entre partidas.
   const restart = () => {
     dispatch({ type: "restart" });
+    controls.current?.restart();
     setSaved(false);
+  };
+
+  const endGame = () => {
+    if (playable) controls.current?.end();
+    else dispatch({ type: "end" });
   };
 
   return (
@@ -108,7 +150,7 @@ export function GamePlayer({ id, user, navigate, onSaveScore }: GamePlayerProps)
           <button type="button" className="btn yellow" onClick={() => dispatch({ type: "togglePause" })}>
             {paused ? "REANUDAR" : "PAUSA"}
           </button>
-          <button type="button" className="btn magenta" onClick={() => dispatch({ type: "end" })}>
+          <button type="button" className="btn magenta" onClick={endGame}>
             FIN
           </button>
           <button type="button" className="btn ghost" onClick={() => navigate({ name: "detalle", id: game.id })}>
@@ -119,13 +161,23 @@ export function GamePlayer({ id, user, navigate, onSaveScore }: GamePlayerProps)
 
       <div className="crt">
         <div className="crt-screen">
-          <div className="game-arena" aria-hidden="true">
-            <div className="grid-floor" />
-            <div className="enemy e1" />
-            <div className="enemy e2" />
-            <div className="enemy e3" />
-            <div className="player-ship" />
-          </div>
+          {createGame ? (
+            <GameCanvas
+              ref={controls}
+              create={createGame}
+              paused={paused}
+              label={`${game.title}: flechas para girar y propulsar, Espacio para disparar, P para pausar`}
+              onChange={syncGame}
+            />
+          ) : (
+            <div className="game-arena" aria-hidden="true">
+              <div className="grid-floor" />
+              <div className="enemy e1" />
+              <div className="enemy e2" />
+              <div className="enemy e3" />
+              <div className="player-ship" />
+            </div>
+          )}
           {paused && (
             <div className="crt-content paused" role="status">
               <div>

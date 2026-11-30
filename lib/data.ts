@@ -113,6 +113,17 @@ export const GAMES: Game[] = [
     best: 24,
     plays: "4.2K",
   },
+  {
+    id: "rompe-rocas",
+    title: "ROMPE ROCAS",
+    short: "Rompe rocas, caza gemas y encadena.",
+    long: "Pilota un dron minero por un cinturón sin bordes. Parte las rocas hasta liberar sus gemas y recógelas antes de que se apaguen. Encadena para multiplicar, y no te acerques a las rojas.",
+    cat: "ARCADE",
+    cover: "cover-rompe-rocas",
+    color: "green",
+    best: 0,
+    plays: "0",
+  },
 ];
 
 export const CATS: ("TODOS" | Category)[] = ["TODOS", "ARCADE", "PUZZLE", "SHOOTER", "VERSUS"];

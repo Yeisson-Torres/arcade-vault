@@ -533,6 +533,25 @@ a { color: inherit; text-decoration: none; }
   text-shadow: 0 0 8px var(--yellow);
 }
 
+/* ROMPE ROCAS: roca facetada con una gema en el núcleo */
+.cover-rompe-rocas { background: radial-gradient(circle at 50% 50%, #2b0a3a, #07070d 75%); }
+.cover-rompe-rocas::before {
+  content: "";
+  position: absolute; left: 50%; top: 50%;
+  height: 72%; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(from 12deg, #ff006e 0 12%, #7a0040 0 27%, #d1005c 0 41%, #4d0030 0 56%, #a8004c 0 70%, #66003a 0 86%, #e00062 0);
+  clip-path: polygon(32% 3%, 70% 0, 96% 28%, 100% 64%, 74% 97%, 36% 100%, 4% 74%, 0 34%);
+}
+.cover-rompe-rocas::after {
+  content: "";
+  position: absolute; left: 50%; top: 50%;
+  height: 28%; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(115deg, #e6ffff 0 35%, var(--cyan) 36%);
+  clip-path: polygon(0 36%, 25% 8%, 75% 8%, 100% 36%, 50% 100%);
+}
+
 .cover-rana { background: linear-gradient(180deg,#001f2a,#0a0a18); }
 .cover-rana::after {
   content: "";
@@ -762,6 +781,27 @@ a { color: inherit; text-decoration: none; }
 .game-arena .e3 { top: 14%; left: 50%; background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: drift 2.8s ease-in-out infinite; }
 @keyframes drift {
   50% { transform: translate(20px, 10px); }
+}
+
+/* real in-screen game */
+.game-canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: block;
+  font-family: var(--pixel);
+}
+.keyboard-notice { display: none; }
+@media (pointer: coarse) {
+  .keyboard-notice {
+    display: block;
+    position: absolute; inset: auto 0 0 0; z-index: 4;
+    padding: 12px;
+    background: var(--bg-2);
+    color: var(--yellow);
+    font-family: var(--pixel);
+    font-size: 10px;
+    text-align: center;
+  }
 }
 
 /* game over modal */
