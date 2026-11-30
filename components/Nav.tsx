@@ -115,9 +115,22 @@ export function Nav({ route, navigate, user, onSignOut }: NavProps) {
         <a className={activeClass("about")} {...linkProps({ name: "about" })}>
           Acerca de
         </a>
-        <a className={activeClass("auth")} {...linkProps({ name: "auth" })}>
-          {user ? "Cuenta" : "Iniciar Sesión"}
-        </a>
+        {user ? (
+          <button
+            type="button"
+            className="panel-signout"
+            onClick={() => {
+              setOpen(false);
+              onSignOut();
+            }}
+          >
+            Cerrar sesión
+          </button>
+        ) : (
+          <a className={activeClass("auth")} {...linkProps({ name: "auth" })}>
+            Iniciar Sesión
+          </a>
+        )}
         <div className="pixel panel-credits">CRÉDITOS · 03</div>
       </aside>
     </>
