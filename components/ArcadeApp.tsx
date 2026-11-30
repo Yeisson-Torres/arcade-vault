@@ -15,7 +15,7 @@ import { loadGames } from "@/lib/catalog";
 import type { Game } from "@/lib/data";
 import { HOME } from "@/lib/router";
 import { loadSession, logout } from "@/lib/session";
-import { appendScore, type User } from "@/lib/storage";
+import type { User } from "@/lib/storage";
 import { useHashRoute } from "@/lib/useHashRoute";
 
 export function ArcadeApp() {
@@ -92,7 +92,7 @@ export function ArcadeApp() {
           ) : route.name === "detalle" ? (
             <GameDetail key={game.id} game={game} navigate={navigate} />
           ) : (
-            <GamePlayer key={game.id} game={game} user={user} navigate={navigate} onSaveScore={appendScore} />
+            <GamePlayer key={game.id} game={game} user={user} navigate={navigate} />
           )
         ) : route.name === "about" ? (
           <About />

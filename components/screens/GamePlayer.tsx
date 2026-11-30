@@ -2,18 +2,29 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { GameCanvas, type GameControls } from "@/components/games/GameCanvas";
+import { normalizeUsername } from "@/lib/auth";
 import type { Game } from "@/lib/data";
 import { PLAYABLE } from "@/lib/games";
 import type { GameSnapshot } from "@/lib/games/types";
 import type { Route } from "@/lib/router";
-import type { SavedScore, User } from "@/lib/storage";
+import { saveScore, type SaveScoreError } from "@/lib/scores";
+import { loadPlayerName, savePlayerName, type User } from "@/lib/storage";
 
 interface GamePlayerProps {
   game: Game;
   user: User | null;
   navigate: (route: Route) => void;
-  onSaveScore: (entry: Omit<SavedScore, "at">) => void;
 }
+
+const SAVE_ERRORS: Record<SaveScoreError, string> = {
+  invalid_name: "> NOMBRE: 3–10 CARACTERES, A-Z, 0-9 O _.",
+  name_taken: "> ESE NOMBRE TIENE DUEÑO. INICIA SESIÓN.",
+  unavailable: "> SIN CONEXIÓN CON EL VAULT. INTÉNTALO DE NUEVO.",
+};
+
+type SaveState = { status: "idle" | "saving" | "saved" } | { status: "error"; error: SaveScoreError };
+
+const IDLE: SaveState = { status: "idle" };
 
 interface SimState {
   score: number;
@@ -58,16 +69,20 @@ function simReducer(state: SimState, action: SimAction): SimState {
 
 const TICK_MS = 220;
 
-export function GamePlayer({ game, user, navigate, onSaveScore }: GamePlayerProps) {
+export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
   const createGame = PLAYABLE[game.id];
   const playable = createGame !== undefined;
   const controls = useRef<GameControls>(null);
   const [sim, dispatch] = useReducer(simReducer, INITIAL);
   const { score, lives, level, paused, over } = sim;
   const running = !paused && !over;
-  // null = sin editar: se usa el nombre de la sesión (que llega tras montar) o INVITADO.
-  const [nameDraft, setNameDraft] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  // Nombre del invitado. Esta pantalla solo se monta en el navegador, con el catálogo ya
+  // cargado: leer aquí localStorage no afecta a la hidratación.
+  const [guestName, setGuestName] = useState(() => loadPlayerName() ?? "INVITADO");
+  const [save, setSave] = useState<SaveState>(IDLE);
+  const saving = save.status === "saving";
+  // El estado llega tarde para frenar un doble clic.
+  const savingRef = useRef(false);
 
   useEffect(() => {
     if (!running || playable) return;
@@ -100,18 +115,28 @@ export function GamePlayer({ game, user, navigate, onSaveScore }: GamePlayerProp
     };
   }, [playable]);
 
-  const playerName = nameDraft ?? (user ? user.name : "INVITADO");
+  // Con sesión manda el nombre del perfil.
+  const playerName = user ? user.name : guestName;
 
-  const saveScore = () => {
-    onSaveScore({ game: game.id, score, name: playerName });
-    setSaved(true);
+  const submitScore = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSave({ status: "saving" });
+    const result = await saveScore({ gameId: game.id, name: playerName, score });
+    savingRef.current = false;
+    if (!result.ok) {
+      setSave({ status: "error", error: result.error });
+      return;
+    }
+    if (!user) savePlayerName(normalizeUsername(playerName));
+    setSave({ status: "saved" });
   };
 
   // Como en la plantilla, se conserva el nombre escrito entre partidas.
   const restart = () => {
     dispatch({ type: "restart" });
     controls.current?.restart();
-    setSaved(false);
+    setSave(IDLE);
   };
 
   const endGame = () => {
@@ -196,29 +221,47 @@ export function GamePlayer({ game, user, navigate, onSaveScore }: GamePlayerProp
             <h2 id="game-over-title">FIN DEL JUEGO</h2>
             <div className="final-label">PUNTUACIÓN FINAL</div>
             <div className="final">{score.toLocaleString("es-ES")}</div>
-            {!saved ? (
-              <div className="input-row">
-                <input
-                  value={playerName}
-                  onChange={(e) => setNameDraft(e.target.value.toUpperCase().slice(0, 10))}
-                  placeholder="TUS INICIALES"
-                  aria-label="Tus iniciales"
-                  maxLength={10}
-                />
-                <button type="button" className="btn yellow" onClick={saveScore}>
-                  GUARDAR PUNTUACIÓN
-                </button>
-              </div>
+            {save.status !== "saved" ? (
+              <>
+                <div className="input-row">
+                  <input
+                    value={playerName}
+                    onChange={(e) => {
+                      setGuestName(e.target.value.toUpperCase().slice(0, 10));
+                      setSave(IDLE);
+                    }}
+                    placeholder="TUS INICIALES"
+                    aria-label="Tus iniciales"
+                    aria-invalid={save.status === "error" && save.error !== "unavailable"}
+                    maxLength={10}
+                    readOnly={user !== null}
+                    disabled={saving}
+                  />
+                  <button type="button" className="btn yellow" onClick={submitScore} disabled={saving}>
+                    {saving ? "GUARDANDO…" : "GUARDAR PUNTUACIÓN"}
+                  </button>
+                </div>
+                {save.status === "error" && (
+                  <div className="save-error" role="alert">
+                    {SAVE_ERRORS[save.error]}
+                  </div>
+                )}
+              </>
             ) : (
               <div className="toast-saved" role="status">
                 ▸ PUNTUACIÓN GUARDADA_
               </div>
             )}
             <div className="actions">
-              <button type="button" className="btn" onClick={restart}>
+              <button type="button" className="btn" onClick={restart} disabled={saving}>
                 JUGAR DE NUEVO
               </button>
-              <button type="button" className="btn magenta" onClick={() => navigate({ name: "biblioteca" })}>
+              <button
+                type="button"
+                className="btn magenta"
+                onClick={() => navigate({ name: "biblioteca" })}
+                disabled={saving}
+              >
                 VOLVER AL VAULT
               </button>
             </div>

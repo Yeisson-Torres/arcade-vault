@@ -859,6 +859,8 @@ a { color: inherit; text-decoration: none; }
   outline: 0;
   font-family: var(--mono);
 }
+.modal .input-row input:read-only,
+.modal .input-row input:disabled { color: var(--ink-dim); cursor: not-allowed; }
 .modal .input-row input:focus { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0,245,255,0.35); }
 .modal .actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
 .toast-saved {
@@ -939,13 +941,15 @@ a { color: inherit; text-decoration: none; }
 /* SPEC 04: errores, envío y OAuth pendiente */
 .auth-form.shake { animation: shake 0.4s; }
 .auth-form input[readonly] { color: var(--ink-dim); }
-.auth-error {
+.auth-error,
+.modal .save-error {
   margin: 4px 0 12px;
   font-family: var(--mono); font-size: 12px; font-weight: 700; line-height: 1.5;
   color: var(--magenta); text-shadow: 0 0 6px rgba(255,0,110,0.45);
   overflow-wrap: anywhere;
 }
-.auth-card .btn:disabled { color: var(--ink-dim); box-shadow: none; transform: none; }
+.auth-card .btn:disabled,
+.modal .btn:disabled { color: var(--ink-dim); box-shadow: none; transform: none; }
 .auth-card .auth-submit:disabled { cursor: progress; opacity: 0.7; }
 .auth-tabs button:disabled, .auth-card .auth-guest:disabled { cursor: progress; }
 .social .btn:disabled { flex-direction: column; gap: 8px; cursor: not-allowed; border-style: dashed; }
