@@ -1,19 +1,35 @@
 "use client";
 
-import { useMemo } from "react";
-import { seededScores, type Game } from "@/lib/data";
+import { EmptyRanking } from "@/components/EmptyRanking";
+import { LoadError } from "@/components/LoadError";
+import { Loading } from "@/components/Loading";
+import type { Game } from "@/lib/data";
+import { formatDate, formatScore } from "@/lib/format";
 import type { Route } from "@/lib/router";
+import { loadStats, loadTop } from "@/lib/scores";
+import { useVaultData } from "@/lib/useVaultData";
 
 interface GameDetailProps {
   game: Game;
   navigate: (route: Route) => void;
 }
 
+const TOP_LIMIT = 10;
 const PODIUM_CLASS = [" top1", " top2", " top3"];
 
 export function GameDetail({ game, navigate }: GameDetailProps) {
-  // Misma semilla que la plantilla: cada juego tiene su propio leaderboard estable.
-  const scores = useMemo(() => seededScores(game.id.length * 17 + 3, 10), [game.id]);
+  const top = useVaultData(game.id, () => loadTop(game.id, TOP_LIMIT));
+  const stats = useVaultData("stats", loadStats);
+
+  // Hasta conocer las cifras se muestra "—". Un juego sin puntuaciones no está en ellas.
+  const known = stats.state.status === "ready";
+  const figures = stats.state.status === "ready" ? stats.state.data[game.id] : undefined;
+  const best = figures?.best ?? null;
+
+  const retry = () => {
+    top.retry();
+    if (!known) stats.retry();
+  };
 
   return (
     <div className="av-detail fade-in">
@@ -32,12 +48,12 @@ export function GameDetail({ game, navigate }: GameDetailProps) {
           <p>{game.long}</p>
           <div className="stat-strip">
             <div>
-              <div className="l">Partidas</div>
-              <div className="v">—</div>
+              <div className="l">Marcas</div>
+              <div className="v">{known ? formatScore(figures?.total ?? 0) : "—"}</div>
             </div>
             <div>
               <div className="l">Mejor global</div>
-              <div className="v magenta">—</div>
+              <div className="v magenta">{best === null ? "—" : formatScore(best)}</div>
             </div>
             <div>
               <div className="l">Dificultad</div>
@@ -62,16 +78,24 @@ export function GameDetail({ game, navigate }: GameDetailProps) {
       <aside>
         <div className="leaderboard">
           <h3>MEJORES PUNTUACIONES</h3>
-          {scores.map((r, i) => (
-            <div key={`${r.name}-${i}`} className={"lb-row" + (PODIUM_CLASS[i] ?? "")}>
-              <div className="rk">#{String(r.rank).padStart(2, "0")}</div>
-              <div className="pl">
-                {r.name}
-                <div className="date">{r.date}</div>
+          {top.state.status === "loading" ? (
+            <Loading />
+          ) : top.state.status === "error" ? (
+            <LoadError onRetry={retry} />
+          ) : top.state.data.length === 0 ? (
+            <EmptyRanking />
+          ) : (
+            top.state.data.map((r, i) => (
+              <div key={r.id} className={"lb-row" + (PODIUM_CLASS[i] ?? "")}>
+                <div className="rk">#{String(i + 1).padStart(2, "0")}</div>
+                <div className="pl">
+                  {r.name}
+                  <div className="date">{formatDate(r.createdAt)}</div>
+                </div>
+                <div className="sc">{formatScore(r.score)}</div>
               </div>
-              <div className="sc">{r.score.toLocaleString("es-ES")}</div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </aside>
     </div>

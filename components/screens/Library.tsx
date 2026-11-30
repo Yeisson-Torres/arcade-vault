@@ -5,6 +5,8 @@ import { GameCard } from "@/components/GameCard";
 import { Loading } from "@/components/Loading";
 import { CATS, type Game } from "@/lib/data";
 import type { Route } from "@/lib/router";
+import { loadStats } from "@/lib/scores";
+import { useVaultData } from "@/lib/useVaultData";
 
 interface LibraryProps {
   games: Game[] | null;
@@ -12,6 +14,7 @@ interface LibraryProps {
 }
 
 export function Library({ games, navigate }: LibraryProps) {
+  const { state: stats } = useVaultData("stats", loadStats);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<(typeof CATS)[number]>("TODOS");
 
@@ -59,7 +62,12 @@ export function Library({ games, navigate }: LibraryProps) {
       {!filtered && <Loading />}
       <div className="av-grid">
         {filtered?.map((g) => (
-          <GameCard key={g.id} game={g} onSelect={(game) => navigate({ name: "detalle", id: game.id })} />
+          <GameCard
+            key={g.id}
+            game={g}
+            best={stats.status === "ready" ? (stats.data[g.id]?.best ?? null) : null}
+            onSelect={(game) => navigate({ name: "detalle", id: game.id })}
+          />
         ))}
         {filtered?.length === 0 && (
           <div className="av-empty">
