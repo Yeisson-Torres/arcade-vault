@@ -1,7 +1,14 @@
 // Motor de PILA NEÓN (SPEC 07): simulación (World) y bucle sobre canvas.
 
 import type { CreateGame, GameSnapshot } from "../types";
-import { COLORS, newBag, PIECES, shapeOf, type Shape } from "./pieces";
+import {
+  COLORS,
+  newBag,
+  PIECES,
+  rotateCW,
+  shapeOf,
+  type Shape,
+} from "./pieces";
 
 const W = 800;
 const H = 600;
@@ -38,7 +45,15 @@ export interface Input {
 }
 
 /** Acciones de un toque: se encolan en `keydown` y las consume `updateWorld`. */
-export type InputEvent = "left" | "right";
+export type InputEvent = "left" | "right" | "rotate" | "drop";
+
+/** Desplazamientos que se prueban, en orden, si el giro choca. */
+const KICKS: [number, number][] = [
+  [0, 0],
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+];
 
 export interface World {
   score: number;
@@ -125,6 +140,40 @@ function grounded(world: World) {
   return collides(world.board, piece.shape, piece.x, piece.y + 1);
 }
 
+/** Gira en sentido horario probando los desplazamientos de `KICKS`. */
+function tryRotate(world: World) {
+  const { piece } = world;
+  const shape = rotateCW(piece.shape);
+  for (const [dx, dy] of KICKS) {
+    if (collides(world.board, shape, piece.x + dx, piece.y + dy)) continue;
+    if (piece.coreAt) {
+      const [r, c] = piece.coreAt;
+      piece.coreAt = [c, piece.shape.length - 1 - r];
+    }
+    piece.shape = shape;
+    piece.x += dx;
+    piece.y += dy;
+    return true;
+  }
+  return false;
+}
+
+/** Fila en la que se fijaría la pieza si cayera recta (pieza fantasma). */
+export function ghostY(world: World) {
+  const { piece } = world;
+  let y = piece.y;
+  while (!collides(world.board, piece.shape, piece.x, y + 1)) y++;
+  return y;
+}
+
+/** Suelta la pieza de golpe: 1 punto por fila recorrida y se fija al instante. */
+function hardDrop(world: World) {
+  const target = ghostY(world);
+  world.score += target - world.piece.y;
+  world.piece.y = target;
+  lockPiece(world);
+}
+
 function spawn(world: World) {
   world.piece = world.next;
   world.next = takeFromBag(world);
@@ -176,6 +225,9 @@ export function updateWorld(
   for (const event of events) {
     if (event === "left") tryMove(world, -1, 0);
     else if (event === "right") tryMove(world, 1, 0);
+    else if (event === "rotate") tryRotate(world);
+    else hardDrop(world);
+    if (world.over) return;
   }
   shift(world, input, dt);
 
@@ -254,6 +306,22 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
 
   if (!world.over) {
     const { piece } = world;
+    const gy = ghostY(world);
+    ctx.strokeStyle = colorOf(piece.kind);
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.5;
+    piece.shape.forEach((row, r) =>
+      row.forEach((filled, c) => {
+        if (filled)
+          ctx.strokeRect(
+            BOARD_X + (piece.x + c) * CELL + 2.5,
+            BOARD_Y + (gy + r) * CELL + 2.5,
+            CELL - 5,
+            CELL - 5,
+          );
+      }),
+    );
+    ctx.globalAlpha = 1;
     drawPiece(
       ctx,
       piece,
@@ -278,10 +346,10 @@ const HELD: Record<string, keyof Input | undefined> = {
 const TAPS: Record<string, InputEvent | undefined> = {
   ArrowLeft: "left",
   ArrowRight: "right",
+  ArrowUp: "rotate",
+  Space: "drop",
 };
-// ArrowUp y Space se usan en el paso 4; ya no deben desplazar la página.
-const isGameKey = (code: string) =>
-  code in HELD || code === "ArrowUp" || code === "Space";
+const isGameKey = (code: string) => code in HELD || code in TAPS;
 
 function isTyping(target: EventTarget | null) {
   return (
