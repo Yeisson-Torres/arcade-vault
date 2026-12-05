@@ -23,6 +23,9 @@ const SOFT_DROP_INTERVAL = 1 / 20;
 const LOCK_DELAY = 0.4;
 const SHIFT_DELAY = 0.17;
 const SHIFT_REPEAT = 0.05;
+/** Puntos por filas limpiadas a la vez (índice = número de filas). */
+const LINE_POINTS = [0, 40, 120, 250, 400, 600];
+const MAX_MULTIPLIER = 5;
 const MAX_DT = 0.05;
 const MAX_DPR = 2;
 
@@ -64,6 +67,7 @@ export interface World {
   piece: Piece;
   next: Piece;
   bag: number[];
+  multiplier: number;
   dropTimer: number;
   lockTimer: number | null;
   shiftDir: -1 | 0 | 1;
@@ -104,6 +108,7 @@ export function createWorld(): World {
     piece,
     next,
     bag: holder.bag,
+    multiplier: 1,
     dropTimer: 0,
     lockTimer: null,
     shiftDir: 0,
@@ -194,7 +199,40 @@ function lockPiece(world: World) {
       board[by][piece.x + c] = { color: piece.kind, core };
     }),
   );
+  scoreLines(world, clearLines(world));
   spawn(world);
+}
+
+interface Cleared {
+  rows: number[];
+  cores: number;
+}
+
+/** Quita las filas completas, baja las de encima y cuenta sus núcleos. */
+function clearLines(world: World): Cleared {
+  const rows: number[] = [];
+  let cores = 0;
+  world.board.forEach((row, r) => {
+    if (!row.every(Boolean)) return;
+    rows.push(r);
+    cores += row.filter((cell) => cell?.core).length;
+  });
+  if (rows.length > 0) {
+    const kept = world.board.filter((_, r) => !rows.includes(r));
+    const fresh = rows.map(() => Array<Cell>(COLS).fill(null));
+    world.board = [...fresh, ...kept];
+  }
+  return { rows, cores };
+}
+
+/** Suma los puntos con el multiplicador actual y después lo sube o lo reinicia. */
+function scoreLines(world: World, { rows }: Cleared) {
+  if (rows.length === 0) {
+    world.multiplier = 1;
+    return;
+  }
+  world.score += LINE_POINTS[rows.length] * world.multiplier;
+  world.multiplier = Math.min(MAX_MULTIPLIER, world.multiplier + 1);
 }
 
 function shift(world: World, input: Input, dt: number) {
@@ -334,6 +372,11 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
   ctx.strokeStyle = "#ff006e";
   ctx.lineWidth = 2;
   ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, COLS * CELL + 2, ROWS * CELL + 2);
+
+  ctx.font = "16px monospace";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = world.multiplier > 1 ? "#f5ff00" : "#8a8fb5";
+  ctx.fillText(`x${world.multiplier}`, BOARD_X + COLS * CELL + 40, BOARD_Y);
 }
 
 // ── Bucle y entrada ──────────────────────────────────────────────────────
