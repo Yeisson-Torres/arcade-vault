@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { GameCanvas, type GameControls } from "@/components/games/GameCanvas";
 import { normalizeUsername } from "@/lib/auth";
 import type { Game } from "@/lib/data";
-import { PLAYABLE } from "@/lib/games";
+import { CONTROLS, PLAYABLE } from "@/lib/games";
 import type { GameSnapshot } from "@/lib/games/types";
 import type { Route } from "@/lib/router";
 import { saveScore, type SaveScoreError } from "@/lib/scores";
@@ -22,7 +22,9 @@ const SAVE_ERRORS: Record<SaveScoreError, string> = {
   unavailable: "> SIN CONEXIÓN CON EL VAULT. INTÉNTALO DE NUEVO.",
 };
 
-type SaveState = { status: "idle" | "saving" | "saved" } | { status: "error"; error: SaveScoreError };
+type SaveState =
+  | { status: "idle" | "saving" | "saved" }
+  | { status: "error"; error: SaveScoreError };
 
 const IDLE: SaveState = { status: "idle" };
 
@@ -40,7 +42,13 @@ type PlayAction =
   | { type: "togglePause" }
   | { type: "restart" };
 
-const INITIAL: PlayState = { score: 0, lives: 3, level: 1, paused: false, over: false };
+const INITIAL: PlayState = {
+  score: 0,
+  lives: 3,
+  level: 1,
+  paused: false,
+  over: false,
+};
 
 function playReducer(state: PlayState, action: PlayAction): PlayState {
   switch (action.type) {
@@ -62,18 +70,24 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
   const { score, lives, level, paused, over } = play;
   // Nombre del invitado. Esta pantalla solo se monta en el navegador, con el catálogo ya
   // cargado: leer aquí localStorage no afecta a la hidratación.
-  const [guestName, setGuestName] = useState(() => loadPlayerName() ?? "INVITADO");
+  const [guestName, setGuestName] = useState(
+    () => loadPlayerName() ?? "INVITADO",
+  );
   const [save, setSave] = useState<SaveState>(IDLE);
   const saving = save.status === "saving";
   // El estado llega tarde para frenar un doble clic.
   const savingRef = useRef(false);
 
-  const syncGame = useCallback((snapshot: GameSnapshot) => dispatch({ type: "sync", snapshot }), []);
+  const syncGame = useCallback(
+    (snapshot: GameSnapshot) => dispatch({ type: "sync", snapshot }),
+    [],
+  );
 
   // Tecla P y pausa automática.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "KeyP" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code !== "KeyP" || e.repeat || e.ctrlKey || e.metaKey || e.altKey)
+        return;
       if (e.target instanceof HTMLInputElement) return;
       dispatch({ type: "togglePause" });
     };
@@ -101,7 +115,11 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
     if (savingRef.current) return;
     savingRef.current = true;
     setSave({ status: "saving" });
-    const result = await saveScore({ gameId: game.id, name: playerName, score });
+    const result = await saveScore({
+      gameId: game.id,
+      name: playerName,
+      score,
+    });
     savingRef.current = false;
     if (!result.ok) {
       setSave({ status: "error", error: result.error });
@@ -142,13 +160,25 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
           </div>
         </div>
         <div className="hud-actions">
-          <button type="button" className="btn yellow" onClick={() => dispatch({ type: "togglePause" })}>
+          <button
+            type="button"
+            className="btn yellow"
+            onClick={() => dispatch({ type: "togglePause" })}
+          >
             {paused ? "REANUDAR" : "PAUSA"}
           </button>
-          <button type="button" className="btn magenta" onClick={() => controls.current?.end()}>
+          <button
+            type="button"
+            className="btn magenta"
+            onClick={() => controls.current?.end()}
+          >
             FIN
           </button>
-          <button type="button" className="btn ghost" onClick={() => navigate({ name: "detalle", id: game.id })}>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => navigate({ name: "detalle", id: game.id })}
+          >
             SALIR
           </button>
         </div>
@@ -160,14 +190,20 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
             ref={controls}
             create={createGame}
             paused={paused}
-            label={`${game.title}: flechas para girar y propulsar, Espacio para disparar, P para pausar`}
+            label={
+              CONTROLS[game.id]
+                ? `${game.title}: ${CONTROLS[game.id]}`
+                : game.title
+            }
             onChange={syncGame}
           />
           {paused && (
             <div className="crt-content paused" role="status">
               <div>
                 <div className="pixel neon-yellow pause-title">EN PAUSA</div>
-                <div className="mono pause-hint">PULSA REANUDAR PARA CONTINUAR</div>
+                <div className="mono pause-hint">
+                  PULSA REANUDAR PARA CONTINUAR
+                </div>
               </div>
             </div>
           )}
@@ -181,7 +217,12 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
 
       {over && (
         <div className="modal-bd">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="game-over-title"
+          >
             <h2 id="game-over-title">FIN DEL JUEGO</h2>
             <div className="final-label">PUNTUACIÓN FINAL</div>
             <div className="final">{score.toLocaleString("es-ES")}</div>
@@ -196,12 +237,19 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
                     }}
                     placeholder="TUS INICIALES"
                     aria-label="Tus iniciales"
-                    aria-invalid={save.status === "error" && save.error !== "unavailable"}
+                    aria-invalid={
+                      save.status === "error" && save.error !== "unavailable"
+                    }
                     maxLength={10}
                     readOnly={user !== null}
                     disabled={saving}
                   />
-                  <button type="button" className="btn yellow" onClick={submitScore} disabled={saving}>
+                  <button
+                    type="button"
+                    className="btn yellow"
+                    onClick={submitScore}
+                    disabled={saving}
+                  >
                     {saving ? "GUARDANDO…" : "GUARDAR PUNTUACIÓN"}
                   </button>
                 </div>
@@ -217,7 +265,12 @@ export function GamePlayer({ game, user, navigate }: GamePlayerProps) {
               </div>
             )}
             <div className="actions">
-              <button type="button" className="btn" onClick={restart} disabled={saving}>
+              <button
+                type="button"
+                className="btn"
+                onClick={restart}
+                disabled={saving}
+              >
                 JUGAR DE NUEVO
               </button>
               <button

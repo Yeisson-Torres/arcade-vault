@@ -25,6 +25,20 @@ export const FALLBACK_GAMES: Game[] = [
     cover: "cover-rompe-rocas",
     color: "green",
   },
+  {
+    id: "pila-neon",
+    title: "PILA NEÓN",
+    short: "Apila piezas, libera núcleos y encadena.",
+    long: "Encaja piezas de tres y cinco bloques en un pozo de neón. Completa filas para liberar los núcleos de energía que traen dentro y cumplir la cuota de cada nivel. Encadena limpiezas para multiplicar, y no dejes que la pila desborde.",
+    cat: "PUZZLE",
+    cover: "cover-pila-neon",
+    color: "magenta",
+  },
 ];
 
-export const CATS: ("TODOS" | Category)[] = ["TODOS", "ARCADE", "PUZZLE", "SHOOTER"];
+export const CATS: ("TODOS" | Category)[] = [
+  "TODOS",
+  "ARCADE",
+  "PUZZLE",
+  "SHOOTER",
+];
