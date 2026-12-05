@@ -24,6 +24,7 @@ const BOARD_Y = 40;
 const SOFT_DROP_INTERVAL = 1 / 20;
 const LOCK_DELAY = 0.4;
 const CORE_POINTS = 75;
+const OVERFLOW_ROWS = 6;
 const SHIFT_DELAY = 0.17;
 const SHIFT_REPEAT = 0.05;
 /** Puntos por filas limpiadas a la vez (índice = número de filas). */
@@ -190,7 +191,19 @@ function spawn(world: World) {
   world.dropTimer = 0;
   world.lockTimer = null;
   if (collides(world.board, world.piece.shape, world.piece.x, world.piece.y))
-    world.over = true;
+    overflow(world);
+}
+
+/**
+ * La pila desborda: se vacían las filas superiores (sus núcleos se pierden),
+ * se pierde una vida y el multiplicador vuelve a x1. Sin vidas, fin.
+ */
+function overflow(world: World) {
+  for (let r = 0; r < OVERFLOW_ROWS; r++)
+    world.board[r] = Array<Cell>(COLS).fill(null);
+  world.lives--;
+  world.multiplier = 1;
+  if (world.lives <= 0) world.over = true;
 }
 
 function lockPiece(world: World) {
@@ -331,8 +344,15 @@ function drawPiece(
   piece.shape.forEach((row, r) =>
     row.forEach((filled, c) => {
       if (filled)
-        drawCell(ctx, originX + c * size, originY + r * size, size,
-          piece.coreAt?.[0] === r && piece.coreAt?.[1] === c ? "#ffffff" : color);
+        drawCell(
+          ctx,
+          originX + c * size,
+          originY + r * size,
+          size,
+          piece.coreAt?.[0] === r && piece.coreAt?.[1] === c
+            ? "#ffffff"
+            : color,
+        );
     }),
   );
 }
