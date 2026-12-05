@@ -25,6 +25,7 @@ const SOFT_DROP_INTERVAL = 1 / 20;
 const LOCK_DELAY = 0.4;
 const CORE_POINTS = 75;
 const OVERFLOW_ROWS = 6;
+const FLASH_TIME = 0.35;
 const SHIFT_DELAY = 0.17;
 const SHIFT_REPEAT = 0.05;
 /** Puntos por filas limpiadas a la vez (índice = número de filas). */
@@ -62,6 +63,13 @@ const KICKS: [number, number][] = [
   [0, -1],
 ];
 
+/** Destello de filas limpiadas (blanco) o vaciadas por desborde (magenta). */
+export interface Flash {
+  rows: number[];
+  kind: "clear" | "overflow";
+  ttl: number;
+}
+
 export interface World {
   score: number;
   lives: number;
@@ -78,6 +86,7 @@ export interface World {
   shiftDir: -1 | 0 | 1;
   shiftTimer: number;
   time: number;
+  flashes: Flash[];
 }
 
 function emptyBoard(): Cell[][] {
@@ -120,6 +129,7 @@ export function createWorld(): World {
     shiftDir: 0,
     shiftTimer: 0,
     time: 0,
+    flashes: [],
   };
 }
 
@@ -201,6 +211,11 @@ function spawn(world: World) {
 function overflow(world: World) {
   for (let r = 0; r < OVERFLOW_ROWS; r++)
     world.board[r] = Array<Cell>(COLS).fill(null);
+  world.flashes.push({
+    rows: Array.from({ length: OVERFLOW_ROWS }, (_, r) => r),
+    kind: "overflow",
+    ttl: FLASH_TIME,
+  });
   world.lives--;
   world.multiplier = 1;
   if (world.lives <= 0) world.over = true;
@@ -217,7 +232,10 @@ function lockPiece(world: World) {
       board[by][piece.x + c] = { color: piece.kind, core };
     }),
   );
-  scoreLines(world, clearLines(world));
+  const cleared = clearLines(world);
+  if (cleared.rows.length > 0)
+    world.flashes.push({ rows: cleared.rows, kind: "clear", ttl: FLASH_TIME });
+  scoreLines(world, cleared);
   spawn(world);
 }
 
@@ -286,6 +304,8 @@ export function updateWorld(
 ) {
   if (world.over) return;
   world.time += dt;
+  for (const f of world.flashes) f.ttl -= dt;
+  world.flashes = world.flashes.filter((f) => f.ttl > 0);
 
   for (const event of events) {
     if (event === "left") tryMove(world, -1, 0);
@@ -318,10 +338,18 @@ export function updateWorld(
 
 // ── Canvas ───────────────────────────────────────────────────────────────
 
+const WELL_W = COLS * CELL;
+const WELL_H = ROWS * CELL;
+const LEFT_X = 150; // centro del panel SIGUIENTE
+const RIGHT_X = 650; // centro del panel NÚCLEOS
+const DIM = "#8a8fb5";
+const FAINT = "#3a3f63";
+
 function colorOf(kind: number) {
   return COLORS[PIECES[kind].color];
 }
 
+/** Celda neón: borde del color, interior más oscuro y un brillo arriba a la izquierda. */
 function drawCell(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -331,6 +359,47 @@ function drawCell(
 ) {
   ctx.fillStyle = color;
   ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+  ctx.fillStyle = "rgba(5, 5, 12, 0.35)";
+  ctx.fillRect(x + 4, y + 4, size - 8, size - 8);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.fillRect(x + 2, y + 2, Math.max(2, size * 0.18), 2);
+}
+
+/** Núcleo: celda blanca que late, con halo magenta. */
+function drawCore(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  time: number,
+) {
+  const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+  const cx = x + size / 2;
+  const cy = y + size / 2;
+  const halo = ctx.createRadialGradient(cx, cy, size * 0.2, cx, cy, size * 1.3);
+  halo.addColorStop(0, `rgba(255, 0, 110, ${0.35 + 0.25 * pulse})`);
+  halo.addColorStop(1, "rgba(255, 0, 110, 0)");
+  ctx.fillStyle = halo;
+  ctx.fillRect(x - size, y - size, size * 3, size * 3);
+  ctx.fillStyle = "#ffd6ea";
+  ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+  const inset = 3 + (1 - pulse) * 2;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(x + inset, y + inset, size - inset * 2, size - inset * 2);
+}
+
+function forEachCell(
+  piece: Piece,
+  fn: (r: number, c: number, core: boolean) => void,
+) {
+  piece.shape.forEach((row, r) =>
+    row.forEach((filled, c) => {
+      if (!filled) return;
+      const core =
+        piece.coreAt !== null && piece.coreAt[0] === r && piece.coreAt[1] === c;
+      fn(r, c, core);
+    }),
+  );
 }
 
 function drawPiece(
@@ -339,41 +408,45 @@ function drawPiece(
   originX: number,
   originY: number,
   size: number,
+  time: number,
 ) {
   const color = colorOf(piece.kind);
-  piece.shape.forEach((row, r) =>
-    row.forEach((filled, c) => {
-      if (filled)
-        drawCell(
-          ctx,
-          originX + c * size,
-          originY + r * size,
-          size,
-          piece.coreAt?.[0] === r && piece.coreAt?.[1] === c
-            ? "#ffffff"
-            : color,
-        );
-    }),
-  );
+  forEachCell(piece, (r, c, core) => {
+    const x = originX + c * size;
+    const y = originY + r * size;
+    if (core) drawCore(ctx, x, y, size, time);
+    else drawCell(ctx, x, y, size, color);
+  });
 }
 
-function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
-  ctx.fillStyle = "#06060c";
-  ctx.fillRect(0, 0, W, H);
+function drawWell(ctx: CanvasRenderingContext2D, world: World) {
+  ctx.fillStyle = "rgba(10, 8, 24, 0.92)";
+  ctx.fillRect(BOARD_X, BOARD_Y, WELL_W, WELL_H);
 
-  ctx.fillStyle = "#0b0b18";
-  ctx.fillRect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL);
+  ctx.strokeStyle = "rgba(90, 80, 160, 0.14)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let c = 1; c < COLS; c++) {
+    ctx.moveTo(BOARD_X + c * CELL + 0.5, BOARD_Y);
+    ctx.lineTo(BOARD_X + c * CELL + 0.5, BOARD_Y + WELL_H);
+  }
+  for (let r = 1; r < ROWS; r++) {
+    ctx.moveTo(BOARD_X, BOARD_Y + r * CELL + 0.5);
+    ctx.lineTo(BOARD_X + WELL_W, BOARD_Y + r * CELL + 0.5);
+  }
+  ctx.stroke();
+
+  // Zona que se vacía al desbordar: una marca discreta en el borde.
+  ctx.fillStyle = "rgba(255, 0, 110, 0.5)";
+  ctx.fillRect(BOARD_X - 8, BOARD_Y, 3, OVERFLOW_ROWS * CELL);
 
   world.board.forEach((row, r) =>
     row.forEach((cell, c) => {
-      if (cell)
-        drawCell(
-          ctx,
-          BOARD_X + c * CELL,
-          BOARD_Y + r * CELL,
-          CELL,
-          cell.core ? "#ffffff" : colorOf(cell.color),
-        );
+      if (!cell) return;
+      const x = BOARD_X + c * CELL;
+      const y = BOARD_Y + r * CELL;
+      if (cell.core) drawCore(ctx, x, y, CELL, world.time);
+      else drawCell(ctx, x, y, CELL, colorOf(cell.color));
     }),
   );
 
@@ -381,18 +454,15 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
     const { piece } = world;
     const gy = ghostY(world);
     ctx.strokeStyle = colorOf(piece.kind);
-    ctx.globalAlpha = 0.45;
+    ctx.globalAlpha = 0.4;
     ctx.lineWidth = 1.5;
-    piece.shape.forEach((row, r) =>
-      row.forEach((filled, c) => {
-        if (filled)
-          ctx.strokeRect(
-            BOARD_X + (piece.x + c) * CELL + 2.5,
-            BOARD_Y + (gy + r) * CELL + 2.5,
-            CELL - 5,
-            CELL - 5,
-          );
-      }),
+    forEachCell(piece, (r, c) =>
+      ctx.strokeRect(
+        BOARD_X + (piece.x + c) * CELL + 3.5,
+        BOARD_Y + (gy + r) * CELL + 3.5,
+        CELL - 7,
+        CELL - 7,
+      ),
     );
     ctx.globalAlpha = 1;
     drawPiece(
@@ -401,23 +471,108 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
       BOARD_X + piece.x * CELL,
       BOARD_Y + piece.y * CELL,
       CELL,
+      world.time,
     );
   }
 
+  for (const flash of world.flashes) {
+    const alpha = flash.ttl / FLASH_TIME;
+    ctx.fillStyle =
+      flash.kind === "clear"
+        ? `rgba(255, 255, 255, ${0.85 * alpha})`
+        : `rgba(255, 0, 110, ${0.7 * alpha})`;
+    for (const r of flash.rows)
+      ctx.fillRect(BOARD_X, BOARD_Y + r * CELL, WELL_W, CELL);
+  }
+
+  ctx.save();
+  ctx.shadowColor = "#ff006e";
+  ctx.shadowBlur = 14;
   ctx.strokeStyle = "#ff006e";
   ctx.lineWidth = 2;
-  ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, COLS * CELL + 2, ROWS * CELL + 2);
+  ctx.strokeRect(BOARD_X - 2, BOARD_Y - 2, WELL_W + 4, WELL_H + 4);
+  ctx.restore();
+}
 
-  ctx.font = "16px monospace";
-  ctx.textBaseline = "top";
-  ctx.fillStyle = world.multiplier > 1 ? "#f5ff00" : "#8a8fb5";
-  ctx.fillText(`x${world.multiplier}`, BOARD_X + COLS * CELL + 40, BOARD_Y);
-  ctx.fillStyle = "#00f5ff";
-  ctx.fillText(
-    `NÚCLEOS ${world.cores}/${quotaFor(world.level)}`,
-    BOARD_X + COLS * CELL + 40,
-    BOARD_Y + 30,
+function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  font: string,
+) {
+  ctx.font = `11px ${font}`;
+  ctx.fillStyle = DIM;
+  ctx.fillText(text, x, y);
+}
+
+function drawNext(ctx: CanvasRenderingContext2D, world: World, font: string) {
+  drawLabel(ctx, "SIGUIENTE", LEFT_X, BOARD_Y + 8, font);
+  const boxY = BOARD_Y + 32;
+  ctx.strokeStyle = FAINT;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(LEFT_X - 70.5, boxY + 0.5, 140, 120);
+  const size = 22;
+  const { next } = world;
+  const w = next.shape[0].length * size;
+  const h = next.shape.length * size;
+  drawPiece(
+    ctx,
+    next,
+    LEFT_X - w / 2,
+    boxY + 60 - h / 2,
+    size,
+    world.time,
   );
+}
+
+function drawCores(ctx: CanvasRenderingContext2D, world: World, font: string) {
+  const quota = quotaFor(world.level);
+  drawLabel(ctx, "NÚCLEOS", RIGHT_X, BOARD_Y + 8, font);
+  ctx.font = `22px ${font}`;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(`${world.cores}/${quota}`, RIGHT_X, BOARD_Y + 34);
+
+  // Una casilla por núcleo de la cuota, en filas de 6.
+  const box = 14;
+  const gap = 6;
+  const perRow = 6;
+  const rowW = perRow * box + (perRow - 1) * gap;
+  for (let i = 0; i < quota; i++) {
+    const col = i % perRow;
+    const row = Math.floor(i / perRow);
+    const x = RIGHT_X - rowW / 2 + col * (box + gap);
+    const y = BOARD_Y + 72 + row * (box + gap);
+    if (i < world.cores) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y, box, box);
+    } else {
+      ctx.strokeStyle = FAINT;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, box - 1, box - 1);
+    }
+  }
+
+  const multiY = BOARD_Y + 72 + Math.ceil(quota / perRow) * (box + gap) + 40;
+  drawLabel(ctx, "MULTIPLICADOR", RIGHT_X, multiY, font);
+  ctx.font = `28px ${font}`;
+  ctx.fillStyle = world.multiplier > 1 ? "#f5ff00" : FAINT;
+  ctx.fillText(`x${world.multiplier}`, RIGHT_X, multiY + 26);
+}
+
+function drawWorld(ctx: CanvasRenderingContext2D, world: World, font: string) {
+  const bg = ctx.createRadialGradient(W / 2, H, 60, W / 2, H / 2, 560);
+  bg.addColorStop(0, "#1d0a2a");
+  bg.addColorStop(1, "#050509");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  drawWell(ctx, world);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  drawNext(ctx, world, font);
+  drawCores(ctx, world, font);
 }
 
 // ── Bucle y entrada ──────────────────────────────────────────────────────
@@ -445,6 +600,7 @@ function isTyping(target: EventTarget | null) {
 
 export const createPilaNeon: CreateGame = (canvas, onChange) => {
   const ctx = canvas.getContext("2d");
+  const font = getComputedStyle(canvas).fontFamily;
   const input: Input = { left: false, right: false, down: false };
   let events: InputEvent[] = [];
   let world = createWorld();
@@ -479,7 +635,7 @@ export const createPilaNeon: CreateGame = (canvas, onChange) => {
   const draw = () => {
     if (!ctx || canvas.width === 0) return;
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-    drawWorld(ctx, world);
+    drawWorld(ctx, world, font);
   };
 
   const loop = (time: number) => {
