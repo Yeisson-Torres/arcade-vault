@@ -31,6 +31,34 @@ export const PIECES: PieceDef[] = [
 
 export type Shape = boolean[][];
 
+/** Probabilidad de que una pieza traiga un núcleo en una de sus celdas. */
+export const CORE_CHANCE = 0.3;
+
+/** Núcleos que hay que liberar para completar el nivel: 5, 8, 11… */
+export function quotaFor(level: number) {
+  return 5 + 3 * (level - 1);
+}
+
+/** Segundos entre filas de caída: 0,8 s y 70 ms menos por nivel, mínimo 0,12 s. */
+export function dropIntervalFor(level: number) {
+  return Math.max(0.12, 0.8 - 0.07 * (level - 1));
+}
+
+/** Celda (fila, columna) del núcleo, o null si la pieza no trae. */
+export function pickCore(
+  shape: Shape,
+  random: () => number = Math.random,
+): [number, number] | null {
+  if (random() >= CORE_CHANCE) return null;
+  const cells: [number, number][] = [];
+  shape.forEach((row, r) =>
+    row.forEach((filled, c) => {
+      if (filled) cells.push([r, c]);
+    }),
+  );
+  return cells[Math.floor(random() * cells.length)];
+}
+
 export function shapeOf(kind: number): Shape {
   return PIECES[kind].rows.map((row) => [...row].map((ch) => ch === "#"));
 }

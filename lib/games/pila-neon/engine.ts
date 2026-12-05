@@ -3,8 +3,11 @@
 import type { CreateGame, GameSnapshot } from "../types";
 import {
   COLORS,
+  dropIntervalFor,
   newBag,
+  pickCore,
   PIECES,
+  quotaFor,
   rotateCW,
   shapeOf,
   type Shape,
@@ -18,9 +21,9 @@ const CELL = 26;
 const BOARD_X = 270;
 const BOARD_Y = 40;
 
-const DROP_INTERVAL = 0.8;
 const SOFT_DROP_INTERVAL = 1 / 20;
 const LOCK_DELAY = 0.4;
+const CORE_POINTS = 75;
 const SHIFT_DELAY = 0.17;
 const SHIFT_REPEAT = 0.05;
 /** Puntos por filas limpiadas a la vez (índice = número de filas). */
@@ -67,6 +70,7 @@ export interface World {
   piece: Piece;
   next: Piece;
   bag: number[];
+  cores: number;
   multiplier: number;
   dropTimer: number;
   lockTimer: number | null;
@@ -84,7 +88,7 @@ function createPiece(kind: number): Piece {
   return {
     kind,
     shape,
-    coreAt: null,
+    coreAt: pickCore(shape),
     x: Math.floor((COLS - shape[0].length) / 2),
     y: 0,
   };
@@ -108,6 +112,7 @@ export function createWorld(): World {
     piece,
     next,
     bag: holder.bag,
+    cores: 0,
     multiplier: 1,
     dropTimer: 0,
     lockTimer: null,
@@ -225,14 +230,23 @@ function clearLines(world: World): Cleared {
   return { rows, cores };
 }
 
-/** Suma los puntos con el multiplicador actual y después lo sube o lo reinicia. */
-function scoreLines(world: World, { rows }: Cleared) {
+/**
+ * Suma filas y núcleos con el multiplicador actual y después lo sube o lo reinicia.
+ * Al cumplir la cuota sube de nivel; los núcleos sobrantes no pasan al siguiente.
+ */
+function scoreLines(world: World, { rows, cores }: Cleared) {
   if (rows.length === 0) {
     world.multiplier = 1;
     return;
   }
-  world.score += LINE_POINTS[rows.length] * world.multiplier;
+  world.score +=
+    (LINE_POINTS[rows.length] + cores * CORE_POINTS) * world.multiplier;
   world.multiplier = Math.min(MAX_MULTIPLIER, world.multiplier + 1);
+  world.cores += cores;
+  if (world.cores >= quotaFor(world.level)) {
+    world.level++;
+    world.cores = 0;
+  }
 }
 
 function shift(world: World, input: Input, dt: number) {
@@ -270,8 +284,8 @@ export function updateWorld(
   shift(world, input, dt);
 
   const interval = input.down
-    ? Math.min(SOFT_DROP_INTERVAL, DROP_INTERVAL)
-    : DROP_INTERVAL;
+    ? Math.min(SOFT_DROP_INTERVAL, dropIntervalFor(world.level))
+    : dropIntervalFor(world.level);
   world.dropTimer += dt;
   while (world.dropTimer >= interval) {
     world.dropTimer -= interval;
@@ -317,7 +331,8 @@ function drawPiece(
   piece.shape.forEach((row, r) =>
     row.forEach((filled, c) => {
       if (filled)
-        drawCell(ctx, originX + c * size, originY + r * size, size, color);
+        drawCell(ctx, originX + c * size, originY + r * size, size,
+          piece.coreAt?.[0] === r && piece.coreAt?.[1] === c ? "#ffffff" : color);
     }),
   );
 }
@@ -337,7 +352,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
           BOARD_X + c * CELL,
           BOARD_Y + r * CELL,
           CELL,
-          colorOf(cell.color),
+          cell.core ? "#ffffff" : colorOf(cell.color),
         );
     }),
   );
@@ -377,6 +392,12 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
   ctx.textBaseline = "top";
   ctx.fillStyle = world.multiplier > 1 ? "#f5ff00" : "#8a8fb5";
   ctx.fillText(`x${world.multiplier}`, BOARD_X + COLS * CELL + 40, BOARD_Y);
+  ctx.fillStyle = "#00f5ff";
+  ctx.fillText(
+    `NÚCLEOS ${world.cores}/${quotaFor(world.level)}`,
+    BOARD_X + COLS * CELL + 40,
+    BOARD_Y + 30,
+  );
 }
 
 // ── Bucle y entrada ──────────────────────────────────────────────────────
