@@ -1,6 +1,6 @@
 # SPEC 07 — Juego PILA NEÓN
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 05, SPEC 06
 > **Fecha:** 2026-12-05
 > **Objetivo:** Crear PILA NEÓN, un juego original de puzle de piezas que caen en canvas, añadirlo al catálogo de Supabase y conectarlo al Reproductor y al leaderboard.
