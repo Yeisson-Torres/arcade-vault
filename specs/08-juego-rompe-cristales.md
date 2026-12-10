@@ -1,6 +1,6 @@
 # SPEC 08 — Juego ROMPE CRISTALES
 
-> **Estado:** Aprobada
+> **Estado:** Implementado
 > **Depende de:** SPEC 05, SPEC 06, SPEC 07
 > **Fecha:** 2026-12-10
 > **Objetivo:** Crear ROMPE CRISTALES, un juego original de pala y bola contra un muro de cristales en canvas, añadirlo al catálogo de Supabase y conectarlo al Reproductor y al leaderboard.
