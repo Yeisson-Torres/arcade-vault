@@ -1,0 +1,378 @@
+// Motor de ROMPE CRISTALES (SPEC 08): simulación (World) y bucle sobre canvas.
+
+import type { CreateGame, GameSnapshot } from "../types";
+
+const W = 800;
+const H = 600;
+/** Techo de juego: por encima está la franja de indicadores. */
+const TOP = 44;
+
+const PADDLE_W = 110;
+const PADDLE_H = 14;
+/** Borde superior de la pala. */
+const PADDLE_Y = 560;
+const PADDLE_SPEED = 560;
+
+const BALL_R = 7;
+const BASE_SPEED = 340;
+const SPEED_STEP = 20;
+const MAX_SPEED = 520;
+const LAUNCH_ANGLE = (15 * Math.PI) / 180;
+const MAX_BOUNCE_ANGLE = (60 * Math.PI) / 180;
+/** La componente vertical nunca baja de esta fracción de la velocidad. */
+const MIN_VERTICAL = 0.3;
+/** Avance máximo de la bola en cada subpaso, para no atravesar nada. */
+const MAX_STEP = 8;
+
+const MAX_DT = 0.05;
+const MAX_DPR = 2;
+
+// ── Simulación ───────────────────────────────────────────────────────────
+
+export interface Ball {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  stuck: boolean;
+}
+
+export interface Input {
+  left: boolean;
+  right: boolean;
+}
+
+export interface World {
+  score: number;
+  lives: number;
+  level: number;
+  over: boolean;
+  paddleX: number; // centro de la pala
+  ball: Ball;
+  launch: boolean; // evento puntual de Espacio, lo consume updateWorld
+}
+
+export function speedFor(level: number) {
+  return Math.min(MAX_SPEED, BASE_SPEED + SPEED_STEP * (level - 1));
+}
+
+function stickBall(world: World) {
+  world.ball = {
+    x: world.paddleX,
+    y: PADDLE_Y - BALL_R,
+    vx: 0,
+    vy: 0,
+    stuck: true,
+  };
+}
+
+export function createWorld(): World {
+  const world: World = {
+    score: 0,
+    lives: 3,
+    level: 1,
+    over: false,
+    paddleX: W / 2,
+    ball: { x: 0, y: 0, vx: 0, vy: 0, stuck: true },
+    launch: false,
+  };
+  stickBall(world);
+  return world;
+}
+
+/** Fija la velocidad de la bola con un ángulo respecto a la vertical (hacia arriba). */
+function aim(ball: Ball, angle: number, speed: number) {
+  ball.vx = speed * Math.sin(angle);
+  ball.vy = -speed * Math.cos(angle);
+}
+
+/** Mantiene la velocidad y obliga a que la componente vertical sea al menos el 30 %. */
+export function clampVertical(ball: Ball, speed: number) {
+  const minVy = speed * MIN_VERTICAL;
+  if (Math.abs(ball.vy) >= minVy) return;
+  const sy = ball.vy < 0 ? -1 : 1;
+  const sx = ball.vx < 0 ? -1 : 1;
+  ball.vy = sy * minVy;
+  ball.vx = sx * Math.sqrt(speed * speed - minVy * minVy);
+}
+
+function movePaddle(world: World, input: Input, dt: number) {
+  const dir = input.left === input.right ? 0 : input.left ? -1 : 1;
+  const half = PADDLE_W / 2;
+  world.paddleX = Math.min(
+    W - half,
+    Math.max(half, world.paddleX + dir * PADDLE_SPEED * dt),
+  );
+}
+
+/** Rebote en la pala: el centro devuelve vertical, los extremos a 60°. */
+function hitPaddle(world: World) {
+  const { ball } = world;
+  if (ball.vy <= 0) return;
+  const half = PADDLE_W / 2;
+  if (ball.y + BALL_R < PADDLE_Y || ball.y - BALL_R > PADDLE_Y + PADDLE_H)
+    return;
+  if (Math.abs(ball.x - world.paddleX) > half + BALL_R) return;
+  const offset = Math.max(-1, Math.min(1, (ball.x - world.paddleX) / half));
+  aim(ball, offset * MAX_BOUNCE_ANGLE, speedFor(world.level));
+  ball.y = PADDLE_Y - BALL_R;
+}
+
+function hitWalls(ball: Ball) {
+  if (ball.x < BALL_R) {
+    ball.x = BALL_R;
+    ball.vx = Math.abs(ball.vx);
+  } else if (ball.x > W - BALL_R) {
+    ball.x = W - BALL_R;
+    ball.vx = -Math.abs(ball.vx);
+  }
+  if (ball.y < TOP + BALL_R) {
+    ball.y = TOP + BALL_R;
+    ball.vy = Math.abs(ball.vy);
+  }
+}
+
+/** Bola perdida: una vida menos y la bola vuelve a la pala. Sin vidas, fin. */
+function loseBall(world: World) {
+  world.lives--;
+  if (world.lives <= 0) {
+    world.over = true;
+    return;
+  }
+  stickBall(world);
+}
+
+function moveBall(world: World, dt: number) {
+  const { ball } = world;
+  const dist = Math.hypot(ball.vx, ball.vy) * dt;
+  const steps = Math.max(1, Math.ceil(dist / MAX_STEP));
+  const sdt = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    ball.x += ball.vx * sdt;
+    ball.y += ball.vy * sdt;
+    hitWalls(ball);
+    hitPaddle(world);
+    if (ball.y - BALL_R > H) {
+      loseBall(world);
+      return;
+    }
+  }
+}
+
+export function updateWorld(world: World, input: Input, dt: number) {
+  if (world.over) return;
+  movePaddle(world, input, dt);
+
+  const { ball } = world;
+  if (world.launch && ball.stuck) {
+    ball.stuck = false;
+    aim(ball, LAUNCH_ANGLE, speedFor(world.level));
+  }
+  world.launch = false;
+
+  if (ball.stuck) {
+    ball.x = world.paddleX;
+    ball.y = PADDLE_Y - BALL_R;
+    return;
+  }
+  moveBall(world, dt);
+}
+
+// ── Canvas ───────────────────────────────────────────────────────────────
+
+const CYAN = "#00f5ff";
+
+function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
+  const bg = ctx.createRadialGradient(W / 2, H, 60, W / 2, H / 2, 560);
+  bg.addColorStop(0, "#04222a");
+  bg.addColorStop(1, "#050509");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Franja de indicadores.
+  ctx.fillStyle = "rgba(0, 245, 255, 0.25)";
+  ctx.fillRect(0, TOP - 1, W, 1);
+
+  // Pala.
+  ctx.save();
+  ctx.shadowColor = CYAN;
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = CYAN;
+  ctx.beginPath();
+  ctx.roundRect(
+    world.paddleX - PADDLE_W / 2,
+    PADDLE_Y,
+    PADDLE_W,
+    PADDLE_H,
+    PADDLE_H / 2,
+  );
+  ctx.fill();
+  ctx.restore();
+
+  // Bola.
+  if (!world.over) {
+    ctx.save();
+    ctx.shadowColor = CYAN;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(world.ball.x, world.ball.y, BALL_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ── Bucle y entrada ──────────────────────────────────────────────────────
+
+const HELD: Record<string, keyof Input | undefined> = {
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+/** Flecha arriba y abajo son teclas del juego sin acción: no desplazan la página. */
+const GAME_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Space",
+]);
+
+function isTyping(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+  );
+}
+
+export const createRompeCristales: CreateGame = (canvas, onChange) => {
+  const ctx = canvas.getContext("2d");
+  const input: Input = { left: false, right: false };
+  let world = createWorld();
+  let started = false;
+  let paused = false;
+  let destroyed = false;
+  let frame = 0;
+  let lastTime: number | null = null;
+  let last: GameSnapshot | null = null;
+
+  const running = () => started && !paused && !world.over && !destroyed;
+
+  const clearInput = () => {
+    input.left = input.right = false;
+    world.launch = false;
+  };
+
+  const emit = () => {
+    const { score, lives, level, over } = world;
+    if (
+      last &&
+      last.score === score &&
+      last.lives === lives &&
+      last.level === level &&
+      last.over === over
+    )
+      return;
+    last = { score, lives, level, over };
+    onChange(last);
+  };
+
+  const draw = () => {
+    if (!ctx || canvas.width === 0) return;
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    drawWorld(ctx, world);
+  };
+
+  const loop = (time: number) => {
+    frame = 0;
+    if (!running()) return;
+    const dt =
+      lastTime === null ? 0 : Math.min((time - lastTime) / 1000, MAX_DT);
+    lastTime = time;
+    updateWorld(world, input, dt);
+    draw();
+    if (world.over) clearInput();
+    emit();
+    schedule();
+  };
+
+  const schedule = () => {
+    if (running() && frame === 0) frame = requestAnimationFrame(loop);
+  };
+
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    lastTime = null;
+    clearInput();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!running() || isTyping(e.target) || !GAME_KEYS.has(e.code)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    const held = HELD[e.code];
+    if (held) input[held] = true;
+    if (e.code === "Space" && !e.repeat) world.launch = true;
+  };
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (!GAME_KEYS.has(e.code)) return;
+    const held = HELD[e.code];
+    if (held) input[held] = false;
+    // Evita que Espacio active el botón que tenga el foco.
+    if (running() && !isTyping(e.target)) e.preventDefault();
+  };
+
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    canvas.width = Math.round(canvas.clientWidth * dpr);
+    canvas.height = Math.round(canvas.clientHeight * dpr);
+    draw();
+  };
+  const observer = new ResizeObserver(resize);
+
+  return {
+    start() {
+      if (started || destroyed) return;
+      started = true;
+      window.addEventListener("keydown", onKeyDown);
+      window.addEventListener("keyup", onKeyUp);
+      window.addEventListener("blur", clearInput);
+      observer.observe(canvas);
+      resize();
+      emit();
+      schedule();
+    },
+    setPaused(next) {
+      if (paused === next) return;
+      paused = next;
+      if (paused) stop();
+      else schedule();
+    },
+    restart() {
+      if (destroyed) return;
+      stop();
+      world = createWorld();
+      draw();
+      emit();
+      schedule();
+    },
+    end() {
+      if (destroyed || world.over) return;
+      world.over = true;
+      stop();
+      draw();
+      emit();
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      stop();
+      observer.disconnect();
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", clearInput);
+    },
+  };
+};
