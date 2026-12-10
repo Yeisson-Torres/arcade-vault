@@ -864,6 +864,90 @@ a {
     0 0 26px 8px rgba(255, 0, 110, 0.6);
 }
 
+/* ROMPE CRISTALES: muro de cristales tallados, una chispa que cae y la pala que la espera */
+.cover-rompe-cristales {
+  background:
+    radial-gradient(
+      ellipse 30% 9% at 50% 86%,
+      rgba(0, 245, 255, 0.55),
+      transparent 70%
+    ),
+    linear-gradient(#e6ffff, #e6ffff) 50% 86% / 22% 1.4% no-repeat,
+    linear-gradient(var(--cyan), var(--cyan)) 50% 86% / 32% 4.5% no-repeat,
+    radial-gradient(ellipse at 50% 100%, #06323b, #07070d 72%);
+}
+.cover-rompe-cristales::before {
+  content: "";
+  position: absolute;
+  left: 15%;
+  top: 14%;
+  width: 70%;
+  height: 33%;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(20% - 4px),
+      #07070d 0 20%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(33.33% - 4px),
+      #07070d 0 33.33%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.6) 0 3px,
+      transparent 0 33.33%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(33.33% - 9px),
+      rgba(0, 0, 0, 0.35) 0 33.33%
+    ),
+    linear-gradient(
+      90deg,
+      var(--cyan) 0 20%,
+      #b026ff 0 40%,
+      #f5ff00 0 60%,
+      #b026ff 0 80%,
+      var(--cyan) 0
+    );
+  clip-path: polygon(
+    20% 0,
+    80% 0,
+    80% 33.33%,
+    100% 33.33%,
+    100% 66.66%,
+    80% 66.66%,
+    80% 100%,
+    20% 100%,
+    20% 66.66%,
+    0 66.66%,
+    0 33.33%,
+    20% 33.33%
+  );
+}
+.cover-rompe-cristales::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  height: 16%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #fff 18%, #f5ff00 42%);
+  clip-path: polygon(
+    50% 0,
+    62% 38%,
+    100% 50%,
+    62% 62%,
+    50% 100%,
+    38% 62%,
+    0 50%,
+    38% 38%
+  );
+}
+
 /* ===== detail screen ===== */
 .av-detail {
   display: grid;
