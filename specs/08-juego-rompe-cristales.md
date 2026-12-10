@@ -220,7 +220,7 @@ La interfaz se diseña con la skill `/frontend-design`, como indica `CLAUDE.md`,
 - [ ] El nivel 1 empieza con el muro Diamante de la tabla.
 - [ ] Un cristal normal se rompe al primer golpe; uno duro se agrieta en el primero y se rompe en el segundo.
 - [ ] Solo los cristales amarillos sueltan chispas.
-- [ ] Atrapar una chispa sube el contador "CHISPAS" en 1; dos seguidas muestran x2; dejar caer una vuelve a x1.
+- [ ] Atrapar una chispa sube el contador "CHISPAS" en 1; una atrapada muestra x2 y dos seguidas, x3; dejar caer una vuelve a x1.
 - [ ] Atrapar 5 chispas en el nivel 1 cambia el HUD a nivel 02, muestra "CUOTA COMPLETA" y entra el muro Ondas.
 - [ ] Vaciar el muro sin cumplir la cuota hace entrar la siguiente disposición sin cambiar el nivel.
 - [ ] Perder la bola resta una vida en el HUD; a la tercera se abre "FIN DEL JUEGO".

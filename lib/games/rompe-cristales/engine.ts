@@ -330,99 +330,412 @@ export function updateWorld(world: World, input: Input, dt: number) {
 // ── Canvas ───────────────────────────────────────────────────────────────
 
 const CYAN = "#00f5ff";
-const CRYSTAL_COLORS: Record<CrystalKind, string> = {
-  normal: CYAN,
-  hard: "#b026ff",
-  spark: "#f5ff00",
+const YELLOW = "#f5ff00";
+const DIM = "#8a8fb5";
+const FAINT = "#2c3a52";
+
+/** Tonos de cada cristal: canto iluminado, cara, sombra y fondo del corte. */
+const GEM: Record<
+  CrystalKind,
+  { light: string; base: string; dark: string; deep: string }
+> = {
+  normal: { light: "#c8feff", base: CYAN, dark: "#00737d", deep: "#012a30" },
+  hard: { light: "#ead0ff", base: "#b026ff", dark: "#52108a", deep: "#1c0533" },
+  spark: { light: "#fdffd0", base: YELLOW, dark: "#7d8200", deep: "#2a2b00" },
 };
 
-function drawWorld(ctx: CanvasRenderingContext2D, world: World, font: string) {
-  const bg = ctx.createRadialGradient(W / 2, H, 60, W / 2, H / 2, 560);
-  bg.addColorStop(0, "#04222a");
+const BEVEL = 5;
+const CHAMFER = 3;
+
+function polygon(ctx: CanvasRenderingContext2D, points: number[]) {
+  ctx.beginPath();
+  ctx.moveTo(points[0], points[1]);
+  for (let i = 2; i < points.length; i += 2)
+    ctx.lineTo(points[i], points[i + 1]);
+  ctx.closePath();
+}
+
+/** Estrella de cuatro puntas: el núcleo de una chispa. */
+function star(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  rotation: number,
+) {
+  const points: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = rotation + (i * Math.PI) / 4;
+    const radius = i % 2 === 0 ? r : r * 0.32;
+    points.push(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+  }
+  polygon(ctx, points);
+}
+
+/** Cristal tallado: cara central, cuatro facetas, un brillo diagonal y su estado. */
+function drawCrystal(ctx: CanvasRenderingContext2D, c: Crystal, time: number) {
+  const g = GEM[c.kind];
+  const { x, y } = c;
+  const r = x + CELL_W;
+  const b = y + CELL_H;
+  const cracked = c.hits < CRYSTALS[c.kind].hits;
+
+  // Silueta con las esquinas talladas y su resplandor.
+  ctx.save();
+  ctx.shadowColor = g.base;
+  ctx.shadowBlur = cracked ? 4 : 9;
+  ctx.fillStyle = g.deep;
+  polygon(ctx, [
+    x + CHAMFER,
+    y,
+    r - CHAMFER,
+    y,
+    r,
+    y + CHAMFER,
+    r,
+    b - CHAMFER,
+    r - CHAMFER,
+    b,
+    x + CHAMFER,
+    b,
+    x,
+    b - CHAMFER,
+    x,
+    y + CHAMFER,
+  ]);
+  ctx.fill();
+  ctx.restore();
+
+  // Cara central.
+  const face = ctx.createLinearGradient(x, y + BEVEL, x, b - BEVEL);
+  face.addColorStop(0, g.base);
+  face.addColorStop(1, g.dark);
+  ctx.fillStyle = face;
+  ctx.fillRect(x + BEVEL, y + BEVEL, CELL_W - BEVEL * 2, CELL_H - BEVEL * 2);
+
+  // Facetas: la luz llega desde arriba a la izquierda.
+  ctx.fillStyle = g.light;
+  polygon(ctx, [
+    x + CHAMFER,
+    y,
+    r - CHAMFER,
+    y,
+    r - BEVEL,
+    y + BEVEL,
+    x + BEVEL,
+    y + BEVEL,
+  ]);
+  ctx.fill();
+  ctx.fillStyle = g.base;
+  polygon(ctx, [
+    x,
+    y + CHAMFER,
+    x + BEVEL,
+    y + BEVEL,
+    x + BEVEL,
+    b - BEVEL,
+    x,
+    b - CHAMFER,
+  ]);
+  ctx.fill();
+  ctx.fillStyle = g.dark;
+  polygon(ctx, [
+    r,
+    y + CHAMFER,
+    r,
+    b - CHAMFER,
+    r - BEVEL,
+    b - BEVEL,
+    r - BEVEL,
+    y + BEVEL,
+  ]);
+  ctx.fill();
+  ctx.fillStyle = g.deep;
+  polygon(ctx, [
+    x + BEVEL,
+    b - BEVEL,
+    r - BEVEL,
+    b - BEVEL,
+    r - CHAMFER,
+    b,
+    x + CHAMFER,
+    b,
+  ]);
+  ctx.fill();
+
+  // Brillo diagonal sobre la cara.
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + BEVEL + 6, b - BEVEL - 1);
+  ctx.lineTo(x + BEVEL + 14, y + BEVEL + 1);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + BEVEL + 13, b - BEVEL - 1);
+  ctx.lineTo(x + BEVEL + 18, y + BEVEL + 1);
+  ctx.stroke();
+
+  if (c.kind === "spark") {
+    // La chispa que lleva dentro late.
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5 + x * 0.05);
+    ctx.save();
+    ctx.shadowColor = "#ffffff";
+    ctx.shadowBlur = 6 + 6 * pulse;
+    ctx.fillStyle = "#ffffff";
+    star(ctx, x + CELL_W / 2, y + CELL_H / 2, 6 + 2 * pulse, Math.PI / 4);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (cracked) {
+    // Cristal duro tras el primer golpe: se apaga, se astilla y se agrieta.
+    ctx.fillStyle = "rgba(5, 5, 12, 0.4)";
+    ctx.fillRect(x + BEVEL, y + BEVEL, CELL_W - BEVEL * 2, CELL_H - BEVEL * 2);
+    const flip = (Math.round(x / 64) + Math.round(y / 26)) % 2 === 0;
+    const fx = (dx: number) => (flip ? r - dx : x + dx);
+    ctx.fillStyle = "#050509";
+    polygon(ctx, [fx(CELL_W - 12), y, fx(CELL_W), y, fx(CELL_W), y + 9]);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(fx(CELL_W - 8), y + 2);
+    ctx.lineTo(fx(36), y + 10);
+    ctx.lineTo(fx(24), y + 8);
+    ctx.lineTo(fx(12), y + CELL_H - 3);
+    ctx.moveTo(fx(36), y + 10);
+    ctx.lineTo(fx(30), y + CELL_H - 2);
+    ctx.moveTo(fx(24), y + 8);
+    ctx.lineTo(fx(16), y + 3);
+    ctx.stroke();
+  }
+}
+
+/** Chispa en caída: estrella que gira con una estela corta encima. */
+function drawSpark(ctx: CanvasRenderingContext2D, spark: Spark, time: number) {
+  const trail = ctx.createLinearGradient(0, spark.y - 30, 0, spark.y);
+  trail.addColorStop(0, "rgba(245, 255, 0, 0)");
+  trail.addColorStop(1, "rgba(245, 255, 0, 0.55)");
+  ctx.fillStyle = trail;
+  ctx.fillRect(spark.x - 1.5, spark.y - 30, 3, 30);
+
+  ctx.save();
+  ctx.shadowColor = YELLOW;
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = YELLOW;
+  star(ctx, spark.x, spark.y, SPARK_R + 3, time * 4);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(spark.x, spark.y, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Pala: cápsula oscura con borde cian y un núcleo de energía blanco. */
+function drawPaddle(ctx: CanvasRenderingContext2D, world: World) {
+  const x = world.paddleX - PADDLE_W / 2;
+  ctx.save();
+  ctx.shadowColor = CYAN;
+  ctx.shadowBlur = 18;
+  const body = ctx.createLinearGradient(0, PADDLE_Y, 0, PADDLE_Y + PADDLE_H);
+  body.addColorStop(0, "#0d4652");
+  body.addColorStop(1, "#021216");
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.roundRect(x, PADDLE_Y, PADDLE_W, PADDLE_H, PADDLE_H / 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = CYAN;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(
+    x + 1,
+    PADDLE_Y + 1,
+    PADDLE_W - 2,
+    PADDLE_H - 2,
+    PADDLE_H / 2 - 1,
+  );
+  ctx.stroke();
+
+  ctx.save();
+  ctx.shadowColor = CYAN;
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.roundRect(x + 14, PADDLE_Y + PADDLE_H / 2 - 1.5, PADDLE_W - 28, 3, 1.5);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBall(ctx: CanvasRenderingContext2D, ball: Ball) {
+  const halo = ctx.createRadialGradient(
+    ball.x,
+    ball.y,
+    BALL_R * 0.5,
+    ball.x,
+    ball.y,
+    BALL_R * 3,
+  );
+  halo.addColorStop(0, "rgba(0, 245, 255, 0.5)");
+  halo.addColorStop(1, "rgba(0, 245, 255, 0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, BALL_R * 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(0, 245, 255, 0.35)";
+  ctx.beginPath();
+  ctx.arc(ball.x + 1.5, ball.y + 1.5, BALL_R * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Franja superior: cuota de chispas a la izquierda y multiplicador a la derecha. */
+function drawIndicators(
+  ctx: CanvasRenderingContext2D,
+  world: World,
+  font: string,
+) {
+  ctx.fillStyle = "rgba(0, 245, 255, 0.04)";
+  ctx.fillRect(0, 0, W, TOP);
+  const rule = ctx.createLinearGradient(0, 0, W, 0);
+  rule.addColorStop(0, "rgba(0, 245, 255, 0)");
+  rule.addColorStop(0.5, "rgba(0, 245, 255, 0.45)");
+  rule.addColorStop(1, "rgba(0, 245, 255, 0)");
+  ctx.fillStyle = rule;
+  ctx.fillRect(0, TOP - 1, W, 1);
+
+  const quota = quotaFor(world.level);
+  const mid = TOP / 2;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.font = `12px ${font}`;
+  ctx.fillStyle = DIM;
+  ctx.fillText("CHISPAS", 18, mid);
+  let cursor = 18 + ctx.measureText("CHISPAS ").width;
+  ctx.font = `16px ${font}`;
+  ctx.fillStyle = "#ffffff";
+  const count = `${world.caught}/${quota}`;
+  ctx.fillText(count, cursor, mid);
+  cursor += ctx.measureText(count).width + 16;
+
+  // Una casilla por chispa de la cuota, mientras quepan en la mitad izquierda.
+  const pip = 8;
+  const step = pip + 5;
+  if (cursor + quota * step < W / 2 + 120) {
+    for (let i = 0; i < quota; i++) {
+      const px = cursor + i * step;
+      if (i < world.caught) {
+        ctx.save();
+        ctx.shadowColor = YELLOW;
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = YELLOW;
+        polygon(ctx, [
+          px + pip / 2,
+          mid - pip / 2 - 1,
+          px + pip + 1,
+          mid,
+          px + pip / 2,
+          mid + pip / 2 + 1,
+          px - 1,
+          mid,
+        ]);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = FAINT;
+        ctx.lineWidth = 1;
+        polygon(ctx, [
+          px + pip / 2,
+          mid - pip / 2,
+          px + pip,
+          mid,
+          px + pip / 2,
+          mid + pip / 2,
+          px,
+          mid,
+        ]);
+        ctx.stroke();
+      }
+    }
+  }
+
+  ctx.textAlign = "right";
+  ctx.font = `20px ${font}`;
+  if (world.multiplier > 1) {
+    ctx.save();
+    ctx.shadowColor = YELLOW;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = YELLOW;
+    ctx.fillText(`x${world.multiplier}`, W - 18, mid + 1);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = FAINT;
+    ctx.fillText("x1", W - 18, mid + 1);
+  }
+}
+
+/** Destello "CUOTA COMPLETA": un barrido amarillo por la franja y el rótulo. */
+function drawFlash(ctx: CanvasRenderingContext2D, world: World, font: string) {
+  if (world.flash <= 0) return;
+  const p = world.flash / FLASH_TIME; // 1 → 0
+  ctx.fillStyle = `rgba(245, 255, 0, ${0.14 * p * p * p})`;
+  ctx.fillRect(0, TOP, W, H - TOP);
+
+  const sweepX = (1 - p) * (W + 240) - 120;
+  const sweep = ctx.createLinearGradient(sweepX - 120, 0, sweepX + 120, 0);
+  sweep.addColorStop(0, "rgba(245, 255, 0, 0)");
+  sweep.addColorStop(0.5, "rgba(245, 255, 0, 0.55)");
+  sweep.addColorStop(1, "rgba(245, 255, 0, 0)");
+  ctx.fillStyle = sweep;
+  ctx.fillRect(0, 0, W, TOP);
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, world.flash / 0.4);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `30px ${font}`;
+  ctx.shadowColor = YELLOW;
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = YELLOW;
+  ctx.fillText("CUOTA COMPLETA", W / 2, 360);
+  ctx.restore();
+}
+
+function drawWorld(
+  ctx: CanvasRenderingContext2D,
+  world: World,
+  font: string,
+  time: number,
+) {
+  const bg = ctx.createRadialGradient(W / 2, H + 40, 40, W / 2, H / 2, 620);
+  bg.addColorStop(0, "#06323b");
+  bg.addColorStop(0.55, "#03141a");
   bg.addColorStop(1, "#050509");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Franja de indicadores.
-  ctx.fillStyle = "rgba(0, 245, 255, 0.25)";
-  ctx.fillRect(0, TOP - 1, W, 1);
+  // Paredes que rebotan y borde inferior abierto.
+  ctx.fillStyle = "rgba(0, 245, 255, 0.22)";
+  ctx.fillRect(0, TOP, 1, H - TOP);
+  ctx.fillRect(W - 1, TOP, 1, H - TOP);
+  const floor = ctx.createLinearGradient(0, H - 24, 0, H);
+  floor.addColorStop(0, "rgba(255, 0, 110, 0)");
+  floor.addColorStop(1, "rgba(255, 0, 110, 0.16)");
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, H - 24, W, 24);
 
-  // Cristales (dibujo provisional; el arte final llega en el paso 5).
-  for (const c of world.crystals) {
-    const color = CRYSTAL_COLORS[c.kind];
-    ctx.fillStyle = color;
-    ctx.globalAlpha = c.hits < CRYSTALS[c.kind].hits ? 0.45 : 0.9;
-    ctx.fillRect(c.x, c.y, CELL_W, CELL_H);
-    ctx.globalAlpha = 1;
-    if (c.hits < CRYSTALS[c.kind].hits) {
-      // Grieta del cristal duro tras el primer golpe.
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(c.x + 14, c.y + 2);
-      ctx.lineTo(c.x + 26, c.y + 12);
-      ctx.lineTo(c.x + 22, c.y + CELL_H - 2);
-      ctx.moveTo(c.x + 26, c.y + 12);
-      ctx.lineTo(c.x + 44, c.y + 8);
-      ctx.stroke();
-    }
-  }
-
-  // Chispas (dibujo provisional).
-  ctx.save();
-  ctx.shadowColor = CRYSTAL_COLORS.spark;
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = CRYSTAL_COLORS.spark;
-  for (const spark of world.sparks) {
-    ctx.beginPath();
-    ctx.arc(spark.x, spark.y, SPARK_R, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-
-  // Indicadores: cuota a la izquierda y multiplicador a la derecha (provisional).
-  ctx.font = `14px ${font}`;
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#ffffff";
-  ctx.textAlign = "left";
-  ctx.fillText(`CHISPAS ${world.caught}/${quotaFor(world.level)}`, 18, TOP / 2);
-  ctx.textAlign = "right";
-  ctx.fillStyle = world.multiplier > 1 ? CRYSTAL_COLORS.spark : "#8a8fb5";
-  ctx.fillText(`x${world.multiplier}`, W - 18, TOP / 2);
-  if (world.flash > 0) {
-    ctx.textAlign = "center";
-    ctx.font = `28px ${font}`;
-    ctx.fillStyle = `rgba(245, 255, 0, ${Math.min(1, world.flash / 0.5)})`;
-    ctx.fillText("CUOTA COMPLETA", W / 2, 400);
-  }
-
-  // Pala.
-  ctx.save();
-  ctx.shadowColor = CYAN;
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = CYAN;
-  ctx.beginPath();
-  ctx.roundRect(
-    world.paddleX - PADDLE_W / 2,
-    PADDLE_Y,
-    PADDLE_W,
-    PADDLE_H,
-    PADDLE_H / 2,
-  );
-  ctx.fill();
-  ctx.restore();
-
-  // Bola.
-  if (!world.over) {
-    ctx.save();
-    ctx.shadowColor = CYAN;
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(world.ball.x, world.ball.y, BALL_R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+  for (const crystal of world.crystals) drawCrystal(ctx, crystal, time);
+  for (const spark of world.sparks) drawSpark(ctx, spark, time);
+  drawPaddle(ctx, world);
+  if (!world.over) drawBall(ctx, world.ball);
+  drawIndicators(ctx, world, font);
+  drawFlash(ctx, world, font);
 }
 
 // ── Bucle y entrada ──────────────────────────────────────────────────────
@@ -459,6 +772,8 @@ export const createRompeCristales: CreateGame = (canvas, onChange) => {
   let frame = 0;
   let lastTime: number | null = null;
   let last: GameSnapshot | null = null;
+  /** Reloj de las animaciones de dibujo; se detiene con la pausa. */
+  let clock = 0;
 
   const running = () => started && !paused && !world.over && !destroyed;
 
@@ -484,7 +799,7 @@ export const createRompeCristales: CreateGame = (canvas, onChange) => {
   const draw = () => {
     if (!ctx || canvas.width === 0) return;
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-    drawWorld(ctx, world, font);
+    drawWorld(ctx, world, font, clock);
   };
 
   const loop = (time: number) => {
@@ -493,6 +808,7 @@ export const createRompeCristales: CreateGame = (canvas, onChange) => {
     const dt =
       lastTime === null ? 0 : Math.min((time - lastTime) / 1000, MAX_DT);
     lastTime = time;
+    clock += dt;
     updateWorld(world, input, dt);
     draw();
     if (world.over) clearInput();
@@ -558,6 +874,7 @@ export const createRompeCristales: CreateGame = (canvas, onChange) => {
       if (destroyed) return;
       stop();
       world = createWorld();
+      clock = 0;
       draw();
       emit();
       schedule();
