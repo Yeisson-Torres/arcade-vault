@@ -3,6 +3,7 @@
 import type { CreateGame, GameSnapshot } from "../types";
 import {
   buildWall,
+  WALLS,
   CELL_H,
   CELL_W,
   CRYSTALS,
@@ -32,6 +33,16 @@ const MIN_VERTICAL = 0.3;
 /** Avance máximo de la bola en cada subpaso, para no atravesar nada. */
 const MAX_STEP = 8;
 
+const SPARK_R = 6;
+const SPARK_SPEED = 160;
+const SPARK_POINTS = 50;
+const LEVEL_BONUS = 100;
+const MAX_MULTIPLIER = 5;
+const BASE_QUOTA = 5;
+const QUOTA_STEP = 2;
+/** Segundos que dura el destello "CUOTA COMPLETA". */
+const FLASH_TIME = 1.5;
+
 const MAX_DT = 0.05;
 const MAX_DPR = 2;
 
@@ -43,6 +54,11 @@ export interface Ball {
   vx: number;
   vy: number;
   stuck: boolean;
+}
+
+export interface Spark {
+  x: number; // centro
+  y: number;
 }
 
 export interface Input {
@@ -58,12 +74,25 @@ export interface World {
   paddleX: number; // centro de la pala
   ball: Ball;
   crystals: Crystal[];
+  sparks: Spark[];
   wall: number; // índice en WALLS
+  caught: number; // chispas atrapadas en el nivel actual
+  multiplier: number; // 1–5
+  flash: number; // segundos restantes del destello "CUOTA COMPLETA"
   launch: boolean; // evento puntual de Espacio, lo consume updateWorld
 }
 
 export function speedFor(level: number) {
   return Math.min(MAX_SPEED, BASE_SPEED + SPEED_STEP * (level - 1));
+}
+
+export function quotaFor(level: number) {
+  return BASE_QUOTA + QUOTA_STEP * (level - 1);
+}
+
+/** Muro inicial de cada nivel: Diamante, Ondas, Colmena y vuelta a empezar. */
+function wallFor(level: number) {
+  return (level - 1) % WALLS.length;
 }
 
 function stickBall(world: World) {
@@ -85,7 +114,11 @@ export function createWorld(): World {
     paddleX: W / 2,
     ball: { x: 0, y: 0, vx: 0, vy: 0, stuck: true },
     crystals: buildWall(0),
+    sparks: [],
     wall: 0,
+    caught: 0,
+    multiplier: 1,
+    flash: 0,
     launch: false,
   };
   stickBall(world);
@@ -179,13 +212,69 @@ function hitCrystal(world: World) {
   if (crystal.hits <= 0) {
     world.crystals.splice(index, 1);
     world.score += CRYSTALS[crystal.kind].points;
+    // Solo los cristales de chispa la sueltan, siempre.
+    if (crystal.kind === "spark")
+      world.sparks.push({
+        x: crystal.x + CELL_W / 2,
+        y: crystal.y + CELL_H / 2,
+      });
   }
   return true;
 }
 
-/** Bola perdida: una vida menos y la bola vuelve a la pala. Sin vidas, fin. */
+/** El muro se vació sin cumplir la cuota: entra la siguiente disposición del ciclo. */
+function nextWall(world: World) {
+  world.wall = (world.wall + 1) % WALLS.length;
+  world.crystals = buildWall(world.wall);
+  stickBall(world);
+}
+
+/**
+ * Cuota cumplida: bonus de nivel, entra el muro del nivel siguiente, la bola vuelve
+ * a la pala y las chispas en caída desaparecen. Las sobrantes no pasan de nivel.
+ */
+function completeLevel(world: World) {
+  world.score += LEVEL_BONUS;
+  world.level++;
+  world.caught = 0;
+  world.wall = wallFor(world.level);
+  world.crystals = buildWall(world.wall);
+  world.sparks = [];
+  world.flash = FLASH_TIME;
+  stickBall(world);
+}
+
+/** Chispas: caen, se atrapan con la pala o se pierden por abajo. */
+function moveSparks(world: World, dt: number) {
+  const half = PADDLE_W / 2;
+  const falling: Spark[] = [];
+  for (const spark of world.sparks) {
+    spark.y += SPARK_SPEED * dt;
+    const caught =
+      spark.y + SPARK_R >= PADDLE_Y &&
+      spark.y - SPARK_R <= PADDLE_Y + PADDLE_H &&
+      Math.abs(spark.x - world.paddleX) <= half + SPARK_R;
+    if (caught) {
+      world.score += SPARK_POINTS * world.multiplier;
+      world.multiplier = Math.min(MAX_MULTIPLIER, world.multiplier + 1);
+      world.caught++;
+    } else if (spark.y - SPARK_R > H) {
+      world.multiplier = 1;
+    } else {
+      falling.push(spark);
+    }
+  }
+  world.sparks = falling;
+  if (world.caught >= quotaFor(world.level)) completeLevel(world);
+}
+
+/**
+ * Bola perdida: una vida menos, multiplicador a x1 y la bola vuelve a la pala.
+ * Las chispas en caída siguen cayendo. Sin vidas, fin.
+ */
 function loseBall(world: World) {
   world.lives--;
+  world.multiplier = 1;
   if (world.lives <= 0) {
     world.over = true;
     return;
@@ -205,6 +294,10 @@ function moveBall(world: World, dt: number) {
     ball.y += ball.vy * sdt;
     hitWalls(ball);
     if (!crystalHit) crystalHit = hitCrystal(world);
+    if (world.crystals.length === 0) {
+      nextWall(world);
+      return;
+    }
     hitPaddle(world);
     if (ball.y - BALL_R > H) {
       loseBall(world);
@@ -215,7 +308,9 @@ function moveBall(world: World, dt: number) {
 
 export function updateWorld(world: World, input: Input, dt: number) {
   if (world.over) return;
+  world.flash = Math.max(0, world.flash - dt);
   movePaddle(world, input, dt);
+  moveSparks(world, dt);
 
   const { ball } = world;
   if (world.launch && ball.stuck) {
@@ -241,7 +336,7 @@ const CRYSTAL_COLORS: Record<CrystalKind, string> = {
   spark: "#f5ff00",
 };
 
-function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
+function drawWorld(ctx: CanvasRenderingContext2D, world: World, font: string) {
   const bg = ctx.createRadialGradient(W / 2, H, 60, W / 2, H / 2, 560);
   bg.addColorStop(0, "#04222a");
   bg.addColorStop(1, "#050509");
@@ -271,6 +366,34 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
       ctx.lineTo(c.x + 44, c.y + 8);
       ctx.stroke();
     }
+  }
+
+  // Chispas (dibujo provisional).
+  ctx.save();
+  ctx.shadowColor = CRYSTAL_COLORS.spark;
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = CRYSTAL_COLORS.spark;
+  for (const spark of world.sparks) {
+    ctx.beginPath();
+    ctx.arc(spark.x, spark.y, SPARK_R, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Indicadores: cuota a la izquierda y multiplicador a la derecha (provisional).
+  ctx.font = `14px ${font}`;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.fillText(`CHISPAS ${world.caught}/${quotaFor(world.level)}`, 18, TOP / 2);
+  ctx.textAlign = "right";
+  ctx.fillStyle = world.multiplier > 1 ? CRYSTAL_COLORS.spark : "#8a8fb5";
+  ctx.fillText(`x${world.multiplier}`, W - 18, TOP / 2);
+  if (world.flash > 0) {
+    ctx.textAlign = "center";
+    ctx.font = `28px ${font}`;
+    ctx.fillStyle = `rgba(245, 255, 0, ${Math.min(1, world.flash / 0.5)})`;
+    ctx.fillText("CUOTA COMPLETA", W / 2, 400);
   }
 
   // Pala.
@@ -327,6 +450,7 @@ function isTyping(target: EventTarget | null) {
 
 export const createRompeCristales: CreateGame = (canvas, onChange) => {
   const ctx = canvas.getContext("2d");
+  const font = getComputedStyle(canvas).fontFamily;
   const input: Input = { left: false, right: false };
   let world = createWorld();
   let started = false;
@@ -360,7 +484,7 @@ export const createRompeCristales: CreateGame = (canvas, onChange) => {
   const draw = () => {
     if (!ctx || canvas.width === 0) return;
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-    drawWorld(ctx, world);
+    drawWorld(ctx, world, font);
   };
 
   const loop = (time: number) => {
