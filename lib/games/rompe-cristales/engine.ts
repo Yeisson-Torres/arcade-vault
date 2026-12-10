@@ -1,6 +1,14 @@
 // Motor de ROMPE CRISTALES (SPEC 08): simulación (World) y bucle sobre canvas.
 
 import type { CreateGame, GameSnapshot } from "../types";
+import {
+  buildWall,
+  CELL_H,
+  CELL_W,
+  CRYSTALS,
+  type Crystal,
+  type CrystalKind,
+} from "./walls";
 
 const W = 800;
 const H = 600;
@@ -49,6 +57,8 @@ export interface World {
   over: boolean;
   paddleX: number; // centro de la pala
   ball: Ball;
+  crystals: Crystal[];
+  wall: number; // índice en WALLS
   launch: boolean; // evento puntual de Espacio, lo consume updateWorld
 }
 
@@ -74,6 +84,8 @@ export function createWorld(): World {
     over: false,
     paddleX: W / 2,
     ball: { x: 0, y: 0, vx: 0, vy: 0, stuck: true },
+    crystals: buildWall(0),
+    wall: 0,
     launch: false,
   };
   stickBall(world);
@@ -132,6 +144,45 @@ function hitWalls(ball: Ball) {
   }
 }
 
+/**
+ * Choque con un cristal: la bola rebota por el lado de menor solape y el cristal
+ * pierde un golpe; al romperse suma sus puntos. Devuelve si hubo choque.
+ */
+function hitCrystal(world: World) {
+  const { ball } = world;
+  const index = world.crystals.findIndex((c) => {
+    const nx = Math.max(c.x, Math.min(ball.x, c.x + CELL_W));
+    const ny = Math.max(c.y, Math.min(ball.y, c.y + CELL_H));
+    return (ball.x - nx) ** 2 + (ball.y - ny) ** 2 < BALL_R * BALL_R;
+  });
+  if (index < 0) return false;
+  const crystal = world.crystals[index];
+
+  const overlapX = Math.min(
+    ball.x + BALL_R - crystal.x,
+    crystal.x + CELL_W - (ball.x - BALL_R),
+  );
+  const overlapY = Math.min(
+    ball.y + BALL_R - crystal.y,
+    crystal.y + CELL_H - (ball.y - BALL_R),
+  );
+  if (overlapX < overlapY) {
+    const away = ball.x < crystal.x + CELL_W / 2 ? -1 : 1;
+    ball.vx = away * Math.abs(ball.vx);
+  } else {
+    const away = ball.y < crystal.y + CELL_H / 2 ? -1 : 1;
+    ball.vy = away * Math.abs(ball.vy);
+  }
+  clampVertical(ball, speedFor(world.level));
+
+  crystal.hits--;
+  if (crystal.hits <= 0) {
+    world.crystals.splice(index, 1);
+    world.score += CRYSTALS[crystal.kind].points;
+  }
+  return true;
+}
+
 /** Bola perdida: una vida menos y la bola vuelve a la pala. Sin vidas, fin. */
 function loseBall(world: World) {
   world.lives--;
@@ -147,10 +198,13 @@ function moveBall(world: World, dt: number) {
   const dist = Math.hypot(ball.vx, ball.vy) * dt;
   const steps = Math.max(1, Math.ceil(dist / MAX_STEP));
   const sdt = dt / steps;
+  // La bola rebota en un cristal como máximo por frame.
+  let crystalHit = false;
   for (let i = 0; i < steps; i++) {
     ball.x += ball.vx * sdt;
     ball.y += ball.vy * sdt;
     hitWalls(ball);
+    if (!crystalHit) crystalHit = hitCrystal(world);
     hitPaddle(world);
     if (ball.y - BALL_R > H) {
       loseBall(world);
@@ -181,6 +235,11 @@ export function updateWorld(world: World, input: Input, dt: number) {
 // ── Canvas ───────────────────────────────────────────────────────────────
 
 const CYAN = "#00f5ff";
+const CRYSTAL_COLORS: Record<CrystalKind, string> = {
+  normal: CYAN,
+  hard: "#b026ff",
+  spark: "#f5ff00",
+};
 
 function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
   const bg = ctx.createRadialGradient(W / 2, H, 60, W / 2, H / 2, 560);
@@ -192,6 +251,27 @@ function drawWorld(ctx: CanvasRenderingContext2D, world: World) {
   // Franja de indicadores.
   ctx.fillStyle = "rgba(0, 245, 255, 0.25)";
   ctx.fillRect(0, TOP - 1, W, 1);
+
+  // Cristales (dibujo provisional; el arte final llega en el paso 5).
+  for (const c of world.crystals) {
+    const color = CRYSTAL_COLORS[c.kind];
+    ctx.fillStyle = color;
+    ctx.globalAlpha = c.hits < CRYSTALS[c.kind].hits ? 0.45 : 0.9;
+    ctx.fillRect(c.x, c.y, CELL_W, CELL_H);
+    ctx.globalAlpha = 1;
+    if (c.hits < CRYSTALS[c.kind].hits) {
+      // Grieta del cristal duro tras el primer golpe.
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(c.x + 14, c.y + 2);
+      ctx.lineTo(c.x + 26, c.y + 12);
+      ctx.lineTo(c.x + 22, c.y + CELL_H - 2);
+      ctx.moveTo(c.x + 26, c.y + 12);
+      ctx.lineTo(c.x + 44, c.y + 8);
+      ctx.stroke();
+    }
+  }
 
   // Pala.
   ctx.save();
