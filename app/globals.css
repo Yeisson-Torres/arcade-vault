@@ -864,6 +864,11 @@ a {
     0 0 26px 8px rgba(255, 0, 110, 0.6);
 }
 
+/* ROMPE CRISTALES: portada provisional (SPEC 08 paso 1; arte final en el paso 5) */
+.cover-rompe-cristales {
+  background: radial-gradient(circle at 50% 40%, #062a33, #07070d 75%);
+}
+
 /* ===== detail screen ===== */
 .av-detail {
   display: grid;
