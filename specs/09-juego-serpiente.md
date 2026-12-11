@@ -1,6 +1,6 @@
 # SPEC 09 — Juego SERPIENTE
 
-> **Estado:** Aprobada
+> **Estado:** Implementada
 > **Depende de:** SPEC 05, SPEC 06, SPEC 07
 > **Fecha:** 2026-12-10
 > **Objetivo:** Crear SERPIENTE, un juego original de serpiente que cumple pedidos de frutas en canvas, añadirlo al catálogo de Supabase y conectarlo al Reproductor y al leaderboard.
