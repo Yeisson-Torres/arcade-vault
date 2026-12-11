@@ -43,6 +43,15 @@ export const FALLBACK_GAMES: Game[] = [
     cover: "cover-rompe-cristales",
     color: "cyan",
   },
+  {
+    id: "serpiente",
+    title: "SERPIENTE",
+    short: "Cumple pedidos de fruta sin morderte la cola.",
+    long: "Guía una serpiente de neón por un tablero sin bordes y come las frutas que pide cada pedido. Completa el pedido para subir de nivel, atrapa la fruta dorada para acortar la cola y mantén Espacio para correr y doblar los puntos. Cuidado con los bloques y con tu propia estela.",
+    cat: "ARCADE",
+    cover: "cover-serpiente",
+    color: "yellow",
+  },
 ];
 
 export const CATS: ("TODOS" | Category)[] = [

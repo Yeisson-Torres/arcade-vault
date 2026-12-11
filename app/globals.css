@@ -948,6 +948,13 @@ a {
   );
 }
 
+/* SERPIENTE: portada provisional (el arte final llega en el paso 5 de la SPEC 09) */
+.cover-serpiente {
+  background:
+    linear-gradient(var(--yellow), var(--yellow)) 30% 50% / 40% 8% no-repeat,
+    radial-gradient(ellipse at 50% 50%, #2e2f05, #07070d 72%);
+}
+
 /* ===== detail screen ===== */
 .av-detail {
   display: grid;
