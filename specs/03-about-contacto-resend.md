@@ -1,6 +1,6 @@
 # SPEC 03 — About y formulario de contacto con Resend
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2026-11-24
 > **Objetivo:** Portar la pantalla About de `references/resources/resources/templates/home-about/home-about/about.jsx` en `#/about` y hacer que su formulario de contacto envíe un correo real al equipo mediante Resend desde una Server Action.
