@@ -2,7 +2,13 @@
 
 import type { CreateGame, GameSnapshot } from "../types";
 import { drawFruit, FRUIT_KINDS, type FruitKind } from "./fruits";
-import { orderFor, stepIntervalFor, type Cell, type OrderItem } from "./levels";
+import {
+  obstaclesFor,
+  orderFor,
+  stepIntervalFor,
+  type Cell,
+  type OrderItem,
+} from "./levels";
 
 const W = 800;
 const H = 600;
@@ -27,6 +33,14 @@ const EXTRA_POINTS = 5;
 const ORDER_BONUS = 100;
 /** Segundos que dura el destello "PEDIDO COMPLETO". */
 const FLASH_TIME = 1.5;
+
+const GOLDEN_POINTS = 150;
+const GOLDEN_CHANCE = 0.1;
+/** Longitud mínima de la serpiente para que pueda aparecer la dorada. */
+const GOLDEN_MIN_LENGTH = 8;
+/** Segundos que dura la dorada; parpadea en los últimos GOLDEN_BLINK. */
+const GOLDEN_TTL = 6;
+const GOLDEN_BLINK = 2;
 
 const MAX_DT = 0.05;
 const MAX_STEPS_PER_FRAME = 2;
@@ -53,6 +67,8 @@ export interface World {
   turns: Cell[]; // cola de giros, máximo 2
   grow: number; // segmentos pendientes de añadir
   fruits: Fruit[]; // siempre 3
+  golden: { c: number; r: number; ttl: number } | null;
+  obstacles: Cell[];
   order: OrderItem[];
   stepTimer: number; // segundos acumulados hacia el siguiente paso
   respawn: number; // segundos de espera tras perder una vida
@@ -89,6 +105,8 @@ export function createWorld(rng: () => number = Math.random): World {
     turns: [],
     grow: 0,
     fruits: [],
+    golden: null,
+    obstacles: obstaclesFor(1),
     order: orderFor(1, rng),
     stepTimer: 0,
     respawn: 0,
@@ -106,12 +124,14 @@ function sameCell(a: Cell, b: Cell) {
   return a.c === b.c && a.r === b.r;
 }
 
-/** Celdas sin serpiente ni fruta. */
+/** Celdas sin serpiente, obstáculo ni fruta. */
 function freeCells(world: World): Cell[] {
   const taken = new Set<number>();
   const key = (cell: Cell) => cell.r * COLS + cell.c;
   for (const s of world.snake) taken.add(key(s));
+  for (const o of world.obstacles) taken.add(key(o));
   for (const f of world.fruits) taken.add(key(f));
+  if (world.golden) taken.add(key(world.golden));
   const free: Cell[] = [];
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++)
@@ -154,16 +174,36 @@ function fillFruits(world: World, rng: () => number) {
   }
 }
 
-/** Recoloca las frutas que han quedado bajo la serpiente. */
+/** Recoloca las frutas (también la dorada) que han quedado bajo la serpiente. */
 function relocateFruits(world: World, rng: () => number) {
-  for (const fruit of world.fruits) {
-    if (!world.snake.some((s) => sameCell(s, fruit))) continue;
+  const items: Cell[] = [...world.fruits];
+  if (world.golden) items.push(world.golden);
+  for (const item of items) {
+    if (!world.snake.some((s) => sameCell(s, item))) continue;
     const cell = randomFreeCell(world, rng);
     if (cell) {
-      fruit.c = cell.c;
-      fruit.r = cell.r;
+      item.c = cell.c;
+      item.r = cell.r;
     }
   }
+}
+
+/** Tras comer una fruta normal: 10 % de dorada con 8 segmentos o más. */
+function maybeSpawnGolden(world: World, rng: () => number) {
+  if (world.golden || world.snake.length < GOLDEN_MIN_LENGTH) return;
+  if (rng() >= GOLDEN_CHANCE) return;
+  const cell = randomFreeCell(world, rng);
+  if (cell) world.golden = { ...cell, ttl: GOLDEN_TTL };
+}
+
+/** Dorada: quita la mitad de la cola (hacia abajo), mínimo 4 segmentos. */
+function eatGolden(world: World) {
+  world.golden = null;
+  world.score += GOLDEN_POINTS;
+  const len = world.snake.length;
+  const keep = Math.max(START_LENGTH, len - Math.floor(len / 2));
+  world.snake.length = Math.min(len, keep);
+  world.grow = 0;
 }
 
 /** Pedido cumplido: puntos del pedido, destello y nivel siguiente. */
@@ -172,6 +212,8 @@ function completeOrder(world: World, rng: () => number) {
   world.level += 1;
   world.order = orderFor(world.level, rng);
   world.flash = FLASH_TIME;
+  world.obstacles = obstaclesFor(world.level);
+  world.golden = null;
   resetSnake(world);
   world.fruits = [];
   fillFruits(world, rng);
@@ -193,6 +235,7 @@ function eatFruit(world: World, index: number, rng: () => number) {
     world.score += EXTRA_POINTS * mult;
   }
   spawnFruit(world, rng);
+  maybeSpawnGolden(world, rng);
 }
 
 /**
@@ -237,6 +280,10 @@ function step(world: World, rng: () => number) {
 
   // La cola se libera en este mismo paso salvo que la serpiente crezca.
   const freesTail = world.grow === 0;
+  if (world.obstacles.some((o) => sameCell(o, next))) {
+    loseLife(world, rng);
+    return;
+  }
   const body = freesTail ? world.snake.length - 1 : world.snake.length;
   for (let i = 0; i < body; i++) {
     const s = world.snake[i];
@@ -250,6 +297,10 @@ function step(world: World, rng: () => number) {
   if (freesTail) world.snake.pop();
   else world.grow -= 1;
 
+  if (world.golden && sameCell(world.golden, next)) {
+    eatGolden(world);
+    return;
+  }
   const eaten = world.fruits.findIndex((f) => sameCell(f, next));
   if (eaten >= 0) eatFruit(world, eaten, rng);
 }
@@ -266,6 +317,10 @@ export function updateWorld(
 ) {
   if (world.over) return;
   if (world.flash > 0) world.flash = Math.max(0, world.flash - dt);
+  if (world.golden) {
+    world.golden.ttl -= dt;
+    if (world.golden.ttl <= 0) world.golden = null;
+  }
 
   if (world.respawn > 0) {
     world.respawn = Math.max(0, world.respawn - dt);
@@ -356,6 +411,52 @@ function drawSnake(ctx: CanvasRenderingContext2D, world: World, time: number) {
   }
 }
 
+function drawObstacles(ctx: CanvasRenderingContext2D, world: World) {
+  ctx.save();
+  ctx.shadowColor = "rgba(245, 255, 0, 0.5)";
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = "#5c6000";
+  ctx.strokeStyle = "rgba(245, 255, 0, 0.55)";
+  ctx.lineWidth = 1;
+  for (const o of world.obstacles) {
+    ctx.fillRect(cellX(o.c) + 1, cellY(o.r) + 1, CELL - 2, CELL - 2);
+    ctx.strokeRect(cellX(o.c) + 1.5, cellY(o.r) + 1.5, CELL - 3, CELL - 3);
+  }
+  ctx.restore();
+}
+
+/** Dorada: estrella que late y parpadea en sus 2 últimos segundos. */
+function drawGolden(
+  ctx: CanvasRenderingContext2D,
+  world: World,
+  time: number,
+) {
+  const g = world.golden;
+  if (!g) return;
+  if (g.ttl < GOLDEN_BLINK && Math.floor(time * 8) % 2 === 0) return;
+  const cx = cellX(g.c) + CELL / 2;
+  const cy = cellY(g.r) + CELL / 2;
+  const pulse = 1 + 0.12 * Math.sin(time * 8);
+  const outer = CELL * 0.55 * pulse;
+  const inner = outer * 0.45;
+  ctx.save();
+  ctx.shadowColor = "#ffd000";
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = "#ffd000";
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawFruits(ctx: CanvasRenderingContext2D, world: World) {
   for (const f of world.fruits)
     drawFruit(ctx, f.kind, cellX(f.c) + CELL / 2, cellY(f.r) + CELL / 2, CELL);
@@ -412,7 +513,9 @@ function drawWorld(
   time: number,
 ) {
   drawBoard(ctx);
+  drawObstacles(ctx, world);
   drawFruits(ctx, world);
+  drawGolden(ctx, world, time);
   drawSnake(ctx, world, time);
   drawOrder(ctx, world, font);
   drawFlash(ctx, world, font);
