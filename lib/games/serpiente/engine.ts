@@ -346,154 +346,300 @@ export function updateWorld(
 
 // ── Dibujo ───────────────────────────────────────────────────────────────
 
+const BOARD = "#080806";
+const HEAD_CORE = "#fdffc4";
+/** Color del último segmento: el tubo se apaga hacia la cola. */
+const TAIL_RGB = [92, 96, 0];
+const HEAD_RGB = [245, 255, 0];
+const GOLD = "#ffc83d";
+
 function cellX(c: number) {
   return c * CELL;
 }
 function cellY(r: number) {
   return TOP + r * CELL;
 }
-
-function drawBoard(ctx: CanvasRenderingContext2D) {
-  ctx.fillStyle = "#07070d";
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.fillStyle = "#0b0b12";
-  ctx.fillRect(0, TOP, W, H - TOP);
-  ctx.strokeStyle = "rgba(245, 255, 0, 0.05)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let c = 1; c < COLS; c++) {
-    ctx.moveTo(cellX(c) + 0.5, TOP);
-    ctx.lineTo(cellX(c) + 0.5, H);
-  }
-  for (let r = 1; r < ROWS; r++) {
-    ctx.moveTo(0, cellY(r) + 0.5);
-    ctx.lineTo(W, cellY(r) + 0.5);
-  }
-  ctx.stroke();
-
-  // Separación de la franja de indicadores.
-  ctx.fillStyle = "rgba(245, 255, 0, 0.25)";
-  ctx.fillRect(0, TOP - 1, W, 1);
+function centerX(c: number) {
+  return cellX(c) + CELL / 2;
+}
+function centerY(r: number) {
+  return cellY(r) + CELL / 2;
 }
 
+function drawBoard(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = BOARD;
+  ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(W / 2, H / 2 + 20, 40, W / 2, H / 2, 560);
+  glow.addColorStop(0, "rgba(64, 66, 0, 0.28)");
+  glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, TOP, W, H - TOP);
+
+  // Puntos en las intersecciones de la cuadrícula, no líneas.
+  ctx.fillStyle = "rgba(245, 255, 0, 0.1)";
+  for (let c = 1; c < COLS; c++)
+    for (let r = 1; r < ROWS; r++)
+      ctx.fillRect(cellX(c) - 0.75, cellY(r) - 0.75, 1.5, 1.5);
+
+  // Perímetro discontinuo: los bordes conectan, no son pared.
+  ctx.save();
+  ctx.strokeStyle = "rgba(245, 255, 0, 0.22)";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 8]);
+  ctx.strokeRect(1.5, TOP + 1.5, W - 3, H - TOP - 3);
+  ctx.restore();
+}
+
+function lerpColor(t: number) {
+  const ch = (i: number) => Math.round(HEAD_RGB[i] + (TAIL_RGB[i] - HEAD_RGB[i]) * t);
+  return `rgb(${ch(0)}, ${ch(1)}, ${ch(2)})`;
+}
+
+/** Dos segmentos seguidos son vecinos salvo cuando la serpiente cruza un borde. */
+function adjacent(a: Cell, b: Cell) {
+  return Math.abs(a.c - b.c) + Math.abs(a.r - b.r) === 1;
+}
+
+/** Serpiente: tubo de neón continuo que se estrecha y se apaga hacia la cola. */
 function drawSnake(ctx: CanvasRenderingContext2D, world: World, time: number) {
   // Parpadeo mientras espera a reaparecer.
   if (world.respawn > 0 && Math.floor(time * 8) % 2 === 0) return;
+  const snake = world.snake;
+  const n = snake.length;
 
   ctx.save();
-  ctx.shadowColor = YELLOW;
-  for (let i = world.snake.length - 1; i >= 0; i--) {
-    const s = world.snake[i];
-    const head = i === 0;
-    ctx.shadowBlur = head ? 14 : 6;
-    ctx.fillStyle = head ? "#fbffb3" : YELLOW;
-    ctx.globalAlpha = head ? 1 : 0.85;
-    ctx.fillRect(cellX(s.c) + 2, cellY(s.r) + 2, CELL - 4, CELL - 4);
-  }
-  ctx.restore();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
 
-  // Ojos que miran hacia donde avanza.
-  const head = world.snake[0];
-  const cx = cellX(head.c) + CELL / 2;
-  const cy = cellY(head.r) + CELL / 2;
+  // 1. Halo de todo el tubo; más intenso al acelerar.
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const s = snake[i];
+    if (i === 0 || !adjacent(snake[i - 1], s)) ctx.moveTo(centerX(s.c), centerY(s.r));
+    else ctx.lineTo(centerX(s.c), centerY(s.r));
+  }
+  ctx.strokeStyle = world.boost ? "rgba(245, 255, 0, 0.55)" : "rgba(245, 255, 0, 0.32)";
+  ctx.shadowColor = YELLOW;
+  ctx.shadowBlur = world.boost ? 26 : 16;
+  ctx.lineWidth = 15;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // 2. Cuerpo: de la cola a la cabeza, cada tramo más ancho y más brillante.
+  for (let i = n - 1; i >= 0; i--) {
+    const s = snake[i];
+    const t = n > 1 ? i / (n - 1) : 0;
+    ctx.strokeStyle = lerpColor(t);
+    ctx.lineWidth = 15 - 8 * t;
+    ctx.beginPath();
+    ctx.moveTo(centerX(s.c), centerY(s.r));
+    const prev = snake[i - 1];
+    if (prev && adjacent(prev, s)) ctx.lineTo(centerX(prev.c), centerY(prev.r));
+    else ctx.lineTo(centerX(s.c) + 0.01, centerY(s.r));
+    ctx.stroke();
+  }
+
+  // 3. Brillo interior del tubo: se desvanece hacia la mitad del cuerpo.
+  const lit = Math.max(2, Math.ceil(n / 2));
+  ctx.lineCap = "butt";
+  ctx.lineWidth = 3;
+  for (let i = 1; i < lit && i < n; i++) {
+    const a = snake[i - 1];
+    const b = snake[i];
+    if (!adjacent(a, b)) continue;
+    ctx.strokeStyle = `rgba(253, 255, 196, ${0.6 * (1 - i / lit)})`;
+    ctx.beginPath();
+    ctx.moveTo(centerX(a.c), centerY(a.r));
+    ctx.lineTo(centerX(b.c), centerY(b.r));
+    ctx.stroke();
+  }
+  ctx.lineCap = "round";
+
+  // 4. Cabeza y ojos que miran hacia donde avanza.
+  const head = snake[0];
+  const cx = centerX(head.c);
+  const cy = centerY(head.r);
+  ctx.shadowColor = YELLOW;
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = HEAD_CORE;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
   const { c: dx, r: dy } = world.dir;
-  const fx = cx + dx * 3;
-  const fy = cy + dy * 3;
-  // Perpendicular a la dirección.
+  const fx = cx + dx * 2.5;
+  const fy = cy + dy * 2.5;
   const px = -dy * 4;
   const py = dx * 4;
-  ctx.fillStyle = "#07070d";
   for (const side of [-1, 1]) {
+    const ex = fx + px * side;
+    const ey = fy + py * side;
+    ctx.fillStyle = BOARD;
     ctx.beginPath();
-    ctx.arc(fx + px * side, fy + py * side, 2, 0, Math.PI * 2);
+    ctx.arc(ex, ey, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(ex + dx * 0.9, ey + dy * 0.9, 0.9, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
 }
 
+/**
+ * Obstáculos: bloques de neón amarillo oscuro. Las celdas vecinas se funden en
+ * barras macizas y solo se enciende el contorno exterior de cada barra.
+ */
 function drawObstacles(ctx: CanvasRenderingContext2D, world: World) {
+  if (world.obstacles.length === 0) return;
+  const key = (c: number, r: number) => r * COLS + c;
+  const solid = new Set(world.obstacles.map((o) => key(o.c, o.r)));
+  const has = (c: number, r: number) => solid.has(key(c, r));
+
   ctx.save();
-  ctx.shadowColor = "rgba(245, 255, 0, 0.5)";
-  ctx.shadowBlur = 6;
-  ctx.fillStyle = "#5c6000";
-  ctx.strokeStyle = "rgba(245, 255, 0, 0.55)";
-  ctx.lineWidth = 1;
+  ctx.fillStyle = "#262700";
+  for (const o of world.obstacles)
+    ctx.fillRect(cellX(o.c), cellY(o.r), CELL, CELL);
+
+  // Junta interior tenue entre bloques: se lee como material, no como hueco.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
   for (const o of world.obstacles) {
-    ctx.fillRect(cellX(o.c) + 1, cellY(o.r) + 1, CELL - 2, CELL - 2);
-    ctx.strokeRect(cellX(o.c) + 1.5, cellY(o.r) + 1.5, CELL - 3, CELL - 3);
+    if (has(o.c + 1, o.r)) ctx.fillRect(cellX(o.c) + CELL - 1, cellY(o.r) + 4, 1, CELL - 8);
+    if (has(o.c, o.r + 1)) ctx.fillRect(cellX(o.c) + 4, cellY(o.r) + CELL - 1, CELL - 8, 1);
   }
+
+  ctx.beginPath();
+  for (const o of world.obstacles) {
+    const x = cellX(o.c);
+    const y = cellY(o.r);
+    if (!has(o.c, o.r - 1)) {
+      ctx.moveTo(x, y + 0.75);
+      ctx.lineTo(x + CELL, y + 0.75);
+    }
+    if (!has(o.c, o.r + 1)) {
+      ctx.moveTo(x, y + CELL - 0.75);
+      ctx.lineTo(x + CELL, y + CELL - 0.75);
+    }
+    if (!has(o.c - 1, o.r)) {
+      ctx.moveTo(x + 0.75, y);
+      ctx.lineTo(x + 0.75, y + CELL);
+    }
+    if (!has(o.c + 1, o.r)) {
+      ctx.moveTo(x + CELL - 0.75, y);
+      ctx.lineTo(x + CELL - 0.75, y + CELL);
+    }
+  }
+  ctx.strokeStyle = "#b4ba00";
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = "rgba(245, 255, 0, 0.6)";
+  ctx.shadowBlur = 8;
+  ctx.stroke();
   ctx.restore();
 }
 
 /** Dorada: estrella que late y parpadea en sus 2 últimos segundos. */
-function drawGolden(
-  ctx: CanvasRenderingContext2D,
-  world: World,
-  time: number,
-) {
+function drawGolden(ctx: CanvasRenderingContext2D, world: World, time: number) {
   const g = world.golden;
   if (!g) return;
-  if (g.ttl < GOLDEN_BLINK && Math.floor(time * 8) % 2 === 0) return;
-  const cx = cellX(g.c) + CELL / 2;
-  const cy = cellY(g.r) + CELL / 2;
-  const pulse = 1 + 0.12 * Math.sin(time * 8);
-  const outer = CELL * 0.55 * pulse;
-  const inner = outer * 0.45;
+  if (g.ttl < GOLDEN_BLINK && Math.floor(time * 10) % 2 === 0) return;
+  const cx = centerX(g.c);
+  const cy = centerY(g.r);
+  const pulse = 1 + 0.14 * Math.sin(time * 7);
+  const outer = CELL * 0.6 * pulse;
+  const inner = outer * 0.44;
+  const rot = time * 0.8;
+
   ctx.save();
-  ctx.shadowColor = "#ffd000";
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = "#ffd000";
+  // Aura que late con la estrella.
+  const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, CELL * 1.4 * pulse);
+  aura.addColorStop(0, "rgba(255, 200, 61, 0.45)");
+  aura.addColorStop(1, "rgba(255, 200, 61, 0)");
+  ctx.fillStyle = aura;
+  ctx.fillRect(cx - CELL * 1.6, cy - CELL * 1.6, CELL * 3.2, CELL * 3.2);
+
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const r = i % 2 === 0 ? outer : inner;
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const a = -Math.PI / 2 + rot + (i * Math.PI) / 5;
     const x = cx + Math.cos(a) * r;
     const y = cy + Math.sin(a) * r;
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   ctx.closePath();
+  ctx.shadowColor = GOLD;
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = GOLD;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fff6d6";
+  ctx.beginPath();
+  ctx.arc(cx, cy, inner * 0.55, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
 
 function drawFruits(ctx: CanvasRenderingContext2D, world: World) {
   for (const f of world.fruits)
-    drawFruit(ctx, f.kind, cellX(f.c) + CELL / 2, cellY(f.r) + CELL / 2, CELL);
+    drawFruit(ctx, f.kind, centerX(f.c), centerY(f.r), CELL * 1.3);
 }
 
 /** Franja del pedido: icono de cada fruta con su progreso, gris al completarse. */
 function drawOrder(ctx: CanvasRenderingContext2D, world: World, font: string) {
+  ctx.fillStyle = "rgba(245, 255, 0, 0.035)";
+  ctx.fillRect(0, 0, W, TOP);
+  const rule = ctx.createLinearGradient(0, 0, W, 0);
+  rule.addColorStop(0, "rgba(245, 255, 0, 0)");
+  rule.addColorStop(0.5, "rgba(245, 255, 0, 0.45)");
+  rule.addColorStop(1, "rgba(245, 255, 0, 0)");
+  ctx.fillStyle = rule;
+  ctx.fillRect(0, TOP - 1, W, 1);
+
   const mid = TOP / 2;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.font = `12px ${font}`;
   ctx.fillStyle = DIM;
   ctx.fillText("PEDIDO", 18, mid);
-  let x = 18 + ctx.measureText("PEDIDO").width + 22;
+  let x = 18 + ctx.measureText("PEDIDO").width + 24;
   ctx.font = `16px ${font}`;
   for (const item of world.order) {
     const done = item.got >= item.need;
     ctx.save();
     if (done) {
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = 0.4;
       ctx.filter = "grayscale(1)";
     }
-    drawFruit(ctx, item.kind, x + 10, mid, 22);
+    drawFruit(ctx, item.kind, x + 11, mid, 24);
     ctx.restore();
-    ctx.fillStyle = done ? DIM : "#ffffff";
     const text = `${item.got}/${item.need}`;
-    ctx.fillText(text, x + 26, mid + 1);
-    x += 26 + ctx.measureText(text).width + 24;
+    ctx.fillStyle = done ? "rgba(255, 255, 255, 0.3)" : "#ffffff";
+    ctx.fillText(text, x + 28, mid + 1);
+    const tw = ctx.measureText(text).width;
+    if (done) {
+      ctx.fillRect(x + 26, mid, tw + 4, 1);
+    }
+    x += 28 + tw + 26;
   }
 }
 
-/** Destello "PEDIDO COMPLETO" al cambiar de nivel. */
+/** Destello "PEDIDO COMPLETO": barrido por la franja y rótulo sobre el tablero. */
 function drawFlash(ctx: CanvasRenderingContext2D, world: World, font: string) {
   if (world.flash <= 0) return;
   const p = world.flash / FLASH_TIME; // 1 → 0
-  ctx.fillStyle = `rgba(245, 255, 0, ${0.14 * p * p * p})`;
+  ctx.fillStyle = `rgba(245, 255, 0, ${0.12 * p * p * p})`;
   ctx.fillRect(0, TOP, W, H - TOP);
+
+  const sweepX = (1 - p) * (W + 240) - 120;
+  const sweep = ctx.createLinearGradient(sweepX - 120, 0, sweepX + 120, 0);
+  sweep.addColorStop(0, "rgba(245, 255, 0, 0)");
+  sweep.addColorStop(0.5, "rgba(245, 255, 0, 0.5)");
+  sweep.addColorStop(1, "rgba(245, 255, 0, 0)");
+  ctx.fillStyle = sweep;
+  ctx.fillRect(0, 0, W, TOP);
+
   ctx.save();
   ctx.globalAlpha = Math.min(1, world.flash / 0.4);
   ctx.textAlign = "center";
@@ -502,7 +648,8 @@ function drawFlash(ctx: CanvasRenderingContext2D, world: World, font: string) {
   ctx.shadowColor = YELLOW;
   ctx.shadowBlur = 22;
   ctx.fillStyle = YELLOW;
-  ctx.fillText("PEDIDO COMPLETO", W / 2, 200);
+  // Fila 3: libre en todas las disposiciones de obstáculos.
+  ctx.fillText("PEDIDO COMPLETO", W / 2, TOP + 3.5 * CELL);
   ctx.restore();
 }
 
